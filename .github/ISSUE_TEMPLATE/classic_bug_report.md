@@ -1,6 +1,6 @@
 ---
 name: Classic Bug Report
-about: Bug Report for issues when playing WoW Classic with no expansion
+about: Bug Report for issues when playing a WoW Classic version
 title: "[Classic Bug Report]"
 labels: "bug, Classic"
 assignees: Wutname1
@@ -8,6 +8,7 @@ assignees: Wutname1
 
 **What version of the game are you getting the error in?**
 [ ] Mists
+[ ] Titan
 [ ] BCC
 [ ] Classic Era
 
