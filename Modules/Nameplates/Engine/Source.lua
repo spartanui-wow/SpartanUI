@@ -223,13 +223,44 @@ function Live:HealAbsorbSecret()
 	return self.Call(Fn(UnitGetTotalHealAbsorbs), self.unit)
 end
 
+---On clients where a character has a first and a last name (WoW Forever), UnitName hands back
+---only the first one, so a plate would read "Taelan" for "Taelan Fordring". The game's own
+---NameUtil joins the two with the separator it uses everywhere else; it reads
+---UnitNameUnmodified, whose answer can be hidden, so the joined name is treated as secret and
+---only ever reaches a sink.
+local function FullNameFn()
+	if not Source.SurnameNames() then
+		return nil
+	end
+	return NameUtil and NameUtil.GetUnmodifiedUnitFullName
+end
+
+---@return boolean
+function Source.SurnameNames()
+	return RegionalUniqueNamesEnabled ~= nil and RegionalUniqueNamesEnabled() == true
+end
+
 function Live:NameSecret()
+	local full = FullNameFn()
+	if full then
+		local nameSecret = self.Call(full, self.unit)
+		if type(nameSecret) ~= 'nil' then
+			return nameSecret
+		end
+	end
 	return self.Call(Fn(UnitName), self.unit)
 end
 
 ---@return string|nil
 ---@return boolean readable
 function Live:NamePlain()
+	local full = FullNameFn()
+	if full then
+		local name, readable = Plain((self.Call(full, self.unit)))
+		if readable and type(name) == 'string' and name ~= '' then
+			return name, true
+		end
+	end
 	return Plain((self.Call(Fn(UnitName), self.unit)))
 end
 
