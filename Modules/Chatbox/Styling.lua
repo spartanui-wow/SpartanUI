@@ -729,8 +729,11 @@ function module:SetupHeaderButtons()
 	eventFrame:RegisterEvent('BN_FRIEND_LIST_SIZE_CHANGED')
 	eventFrame:RegisterEvent('BN_FRIEND_INFO_CHANGED')
 	eventFrame:RegisterEvent('PLAYER_ENTERING_WORLD')
+	-- The friends list rebuilds itself on these same events through a protected call, and they are
+	-- dispatched synchronously, so counting friends here would put SpartanUI on the stack when the
+	-- game makes that call and the list would stop refreshing. Count on the next frame instead.
 	eventFrame:SetScript('OnEvent', function()
-		module:UpdateHeaderFriendCount()
+		module:QueueHeaderFriendCount()
 	end)
 
 	-- Register BugGrabber callback on the event frame (persistent across refreshes)
@@ -756,6 +759,20 @@ function module:SetupHeaderButtons()
 	end
 
 	module:RefreshHeaderButtons()
+end
+
+local friendCountQueued = false
+
+---Count the friends on the next frame, at most once per frame however many events arrive.
+function module:QueueHeaderFriendCount()
+	if friendCountQueued then
+		return
+	end
+	friendCountQueued = true
+	C_Timer.After(0, function()
+		friendCountQueued = false
+		module:UpdateHeaderFriendCount()
+	end)
 end
 
 function module:UpdateHeaderFriendCount()
