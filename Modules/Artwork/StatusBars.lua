@@ -1212,9 +1212,24 @@ local function GetFactionDetails_Classic(name)
 		return
 	end
 	local description = ' '
-	for i = 1, GetNumFactions() do
-		if name == GetFactionInfo(i) then
-			description = select(2, GetFactionInfo(i))
+
+	local numFactions = (C_Reputation and C_Reputation.GetNumFactions) or GetNumFactions
+	local factionByIndex = C_Reputation and C_Reputation.GetFactionDataByIndex
+	if not numFactions or not (factionByIndex or GetFactionInfo) then
+		return description
+	end
+
+	for i = 1, numFactions() or 0 do
+		if factionByIndex then
+			local data = factionByIndex(i)
+			if data and data.name == name then
+				description = data.description or description
+			end
+		else
+			local factionName, factionDescription = GetFactionInfo(i)
+			if factionName == name then
+				description = factionDescription or description
+			end
 		end
 	end
 	return description
