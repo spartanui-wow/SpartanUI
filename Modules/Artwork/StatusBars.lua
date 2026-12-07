@@ -1019,6 +1019,7 @@ function module:SetActiveStyle(style)
 			local point, anchor, secondaryPoint, x, y = strsplit(',', newStyle.Position)
 			if barContainer.mover and barContainer.position then
 				barContainer:position(point, anchor, secondaryPoint, tonumber(x), tonumber(y), false, true)
+				barContainer:position()
 			else
 				barContainer:ClearAllPoints()
 				barContainer:SetPoint(point, anchor, secondaryPoint, tonumber(x), tonumber(y))
@@ -1629,10 +1630,15 @@ function module:SetActiveStyle_Classic(style)
 				statusbar.Text:SetTextColor(unpack(newStyle.TextColor))
 			end
 
-			-- Update position
+			-- Update position. With a mover, place the mover so a position the player saved is kept.
 			local point, anchor, secondaryPoint, x, y = strsplit(',', newStyle.Position)
-			statusbar:ClearAllPoints()
-			statusbar:SetPoint(point, anchor, secondaryPoint, x, y)
+			if statusbar.mover and statusbar.position then
+				statusbar:position(point, anchor, secondaryPoint, tonumber(x), tonumber(y), false, true)
+				statusbar:position()
+			else
+				statusbar:ClearAllPoints()
+				statusbar:SetPoint(point, anchor, secondaryPoint, tonumber(x), tonumber(y))
+			end
 
 			-- Store the new style settings
 			statusbar.settings = newStyle
