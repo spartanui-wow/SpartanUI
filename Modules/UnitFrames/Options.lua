@@ -1498,6 +1498,20 @@ Options.GrowthDirectionMap = {
 	LEFT_UP = { point = 'RIGHT', columnAnchorPoint = 'BOTTOM' },
 }
 
+---Which way frames in a group stack, from its growth direction. The group layout moves each frame
+---away from the previous one along this axis only, so the offset for the other axis is multiplied
+---by zero and does nothing; the gap across columns is Column Spacing instead.
+---@param frameName UnitFrameName
+---@return 'VERTICAL'|'HORIZONTAL'
+function Options:StackAxis(frameName)
+	local settings = UF.CurrentSettings[frameName]
+	local point = settings and UF.Unit:GrowthPoints(settings)
+	if point == 'LEFT' or point == 'RIGHT' then
+		return 'HORIZONTAL'
+	end
+	return 'VERTICAL'
+end
+
 ---Resize a group's mover to its layout and re-place frames the game does not lay out (boss, arena)
 ---@param frameName UnitFrameName
 function Options:RelayoutGroup(frameName)
@@ -1661,23 +1675,40 @@ function Options:AddGroupLayout(frameName, OptionSet)
 				max = 200,
 			},
 			bar1 = { name = 'Offsets', type = 'header', order = 20 },
+			offsetHelp = {
+				name = function()
+					if Options:StackAxis(frameName) == 'HORIZONTAL' then
+						return L['Frames line up side by side, so only the side to side gap does anything. To space the rows apart, use Column Spacing.']
+					end
+					return L['Frames line up one above the other, so only the up and down gap does anything. To space the columns apart, use Column Spacing.']
+				end,
+				type = 'description',
+				order = 20.5,
+				width = 'full',
+			},
 			yOffset = {
-				name = L['Vertical offset'],
+				name = L['Gap between frames, up and down'],
 				type = 'range',
 				order = 21,
 				width = 'full',
 				step = 1,
 				min = -200,
 				max = 200,
+				disabled = function()
+					return Options:StackAxis(frameName) ~= 'VERTICAL'
+				end,
 			},
 			xOffset = {
-				name = L['Horizonal offset'],
+				name = L['Gap between frames, side to side'],
 				type = 'range',
 				order = 22,
 				width = 'full',
 				step = 1,
 				min = -200,
 				max = 200,
+				disabled = function()
+					return Options:StackAxis(frameName) ~= 'HORIZONTAL'
+				end,
 			},
 		},
 	}
