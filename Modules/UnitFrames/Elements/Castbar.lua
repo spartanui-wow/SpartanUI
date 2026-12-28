@@ -131,7 +131,7 @@ local function Build(frame, DB)
 	local function Flash(self)
 		local canAccess = SUI.BlizzAPI.canaccessvalue(self.Castbar.SUINotInterruptible)
 		local isInterruptible = canAccess and not self.Castbar.SUINotInterruptible
-		if isInterruptible and (self.Castbar.casting or self.Castbar.channeling) and self:IsVisible() then
+		if isInterruptible and self.Castbar.SUICasting and self.Castbar:IsVisible() then
 			flashColorOn = not flashColorOn
 			if flashColorOn then
 				self.Castbar:SetStatusBarColor(1, 0, 0)
@@ -152,7 +152,7 @@ local function Build(frame, DB)
 		local duration = castbar:GetTimerDuration()
 		if duration then
 			-- Channels fill in reverse (RemainingTime), casts fill forward (ElapsedTime)
-			local direction = castbar.channeling and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
+			local direction = castbar.SUIChanneling and Enum.StatusBarTimerDirection.RemainingTime or Enum.StatusBarTimerDirection.ElapsedTime
 			overlay:SetTimerDuration(duration, castbar.smoothing, direction)
 		else
 			local min, max = castbar:GetMinMaxValues()
@@ -170,7 +170,7 @@ local function Build(frame, DB)
 		if not castbar or not castbar.InterruptibleOverlay then
 			return
 		end
-		if not (castbar.casting or castbar.channeling) or not self:IsVisible() then
+		if not castbar.SUICasting or not castbar:IsVisible() then
 			return
 		end
 
@@ -190,11 +190,11 @@ local function Build(frame, DB)
 	---@param self table The Castbar element
 	---@param notInterruptible? boolean
 	local function UpdateOverlay(self, notInterruptible)
-		if not self.InterruptibleOverlay or not SUI.IsRetail or not isEnemyFrame then
+		self.SUINotInterruptible = notInterruptible
+
+		if not self.InterruptibleOverlay or not isEnemyFrame then
 			return
 		end
-
-		self.SUINotInterruptible = notInterruptible
 
 		-- Cancel previous overlay flash
 		if timers[unitName .. '_overlay'] then
@@ -205,27 +205,43 @@ local function Build(frame, DB)
 		-- Reset overlay to hidden and restore color
 		self.InterruptibleOverlay:SetStatusBarColor(unpack(DB.interruptibleColor or { 0.7, 0, 0, 1 }))
 
-		if SUI.IsRetail then
-			-- SetAlphaFromBoolean takes a secret boolean happily; it only
-			-- rejects nil, which means the cast has no interrupt protection.
-			-- Comparing the value here instead would error once it is secret.
-			if notInterruptible == nil then
-				self.InterruptibleOverlay:SetAlpha(1)
-			else
-				self.InterruptibleOverlay:SetAlphaFromBoolean(notInterruptible, 0, 1)
-			end
+		-- SetAlphaFromBoolean takes a secret boolean happily; it only
+		-- rejects nil, which means the cast has no interrupt protection.
+		-- Comparing the value here instead would error once it is secret.
+		if type(notInterruptible) == 'nil' then
+			self.InterruptibleOverlay:SetAlpha(1)
 		else
-			-- Classic has no secret values, so a plain test is safe.
-			self.InterruptibleOverlay:SetAlpha(notInterruptible and 0 or 1)
+			self.InterruptibleOverlay:SetAlphaFromBoolean(notInterruptible, 0, 1)
 		end
 		SyncOverlay(self)
 
 		-- Start the color flash on the overlay
 		overlayColorOn = true
-		timers[unitName .. '_overlay'] = UF:ScheduleTimer(OverlayFlash, DB.InterruptSpeed or 0.1, self.__owner)
+		if DB.FlashOnInterruptible then
+			timers[unitName .. '_overlay'] = UF:ScheduleTimer(OverlayFlash, DB.InterruptSpeed or 0.1, self.__owner)
+		end
 	end
 
-	local function PostCastStart(self, unit, _, notInterruptible)
+	---Whether the bar runs down, as a channel does. Empowered casts are channels that fill up.
+	---@param unit string
+	---@return boolean
+	local function IsChannel(unit)
+		if type((UnitCastingInfo(unit))) ~= 'nil' then
+			return false
+		end
+		return not select(9, UnitChannelInfo(unit))
+	end
+
+	-- The modern library keeps a cast's details to itself and only passes them to this
+	-- callback; the Classic library leaves them on the element and passes nothing.
+	local function PostCastStart(self, unit, spellID, notInterruptible, spellName)
+		if UF.IsModernOUF then
+			self.SUIChanneling = IsChannel(unit)
+		else
+			spellID, notInterruptible, spellName = self.spellID, self.notInterruptible, self.spellName
+			self.SUIChanneling = self.channeling
+		end
+		self.SUICasting = true
 		UpdateOverlay(self, notInterruptible)
 
 		-- Display cast target name after spell name
@@ -234,7 +250,7 @@ local function Build(frame, DB)
 			if UnitExists(targetUnit) then
 				local targetName = UnitName(targetUnit)
 				if targetName and SUI.BlizzAPI.canaccessvalue(targetName) then
-					local spellText = self.spellName or ''
+					local spellText = spellName or ''
 					if SUI.BlizzAPI.canaccessvalue(spellText) then
 						self.Text:SetText(spellText .. ' > ' .. targetName)
 					end
@@ -243,8 +259,7 @@ local function Build(frame, DB)
 		end
 
 		-- Channel tick marks
-		if DB.ticks and DB.ticks.enabled and self.channeling and self.spellID then
-			local spellID = self.spellID
+		if DB.ticks and DB.ticks.enabled and self.SUIChanneling and spellID then
 			if SUI.BlizzAPI.canaccessvalue(spellID) then
 				local numTicks = GetTickCount(spellID, DB.ticks.customTicks)
 				if numTicks then
@@ -262,15 +277,18 @@ local function Build(frame, DB)
 		-- Interruptible flash on main bar color (only when we can confirm interruptible)
 		local canAccess = SUI.BlizzAPI.canaccessvalue(self.SUINotInterruptible)
 		local isInterruptible = canAccess and not self.SUINotInterruptible
-		if isInterruptible and isEnemyFrame and DB.FlashOnInterruptible then
-			self:SetStatusBarColor(0, 0, 0)
-			timers[unitName] = UF:ScheduleTimer(Flash, DB.InterruptSpeed, self.__owner)
+		if timers[unitName] then
+			UF:CancelTimer(timers[unitName])
+			timers[unitName] = nil
+		end
+		if DB.customColors and DB.customColors.useCustom then
+			self:SetStatusBarColor(unpack(DB.customColors.barColor))
 		else
-			if DB.customColors and DB.customColors.useCustom then
-				self:SetStatusBarColor(unpack(DB.customColors.barColor))
-			else
-				self:SetStatusBarColor(1, 0.7, 0)
-			end
+			self:SetStatusBarColor(1, 0.7, 0)
+		end
+		-- With the overlay bar the overlay does the flashing
+		if isInterruptible and isEnemyFrame and DB.FlashOnInterruptible and not self.InterruptibleOverlay then
+			timers[unitName] = UF:ScheduleTimer(Flash, DB.InterruptSpeed or 0.1, self.__owner)
 		end
 	end
 	local function PostCastInterruptible(self, unit, _, notInterruptible)
@@ -291,6 +309,8 @@ local function Build(frame, DB)
 		-- Forget the last cast's interrupt state, or the next cast's flash
 		-- decides from a stale value before its own callback arrives.
 		self.SUINotInterruptible = nil
+		self.SUICasting = nil
+		self.SUIChanneling = nil
 		HideTicks(self)
 	end
 
@@ -312,7 +332,7 @@ local function Build(frame, DB)
 
 	-- Interruptible overlay bar: sits above the main castbar
 	-- Uses SetAlphaFromBoolean to show a different color when the cast CAN be interrupted
-	if SUI.IsRetail then
+	if UF.IsModernOUF then
 		local overlay = CreateFrame('StatusBar', nil, cast)
 		overlay:SetAllPoints(cast)
 		overlay:SetFrameLevel(castLevel + 1)
@@ -370,6 +390,11 @@ local function Build(frame, DB)
 	cast.PostCastStart = PostCastStart
 	cast.PostCastInterruptible = PostCastInterruptible
 	cast.PostCastStop = PostCastStop
+	cast.PostCastFail = PostCastStop
+	if cast.InterruptibleOverlay then
+		cast.PostCastInterrupted = PostCastStop
+		cast.PostCastUpdate = SyncOverlay
+	end
 	cast.TextElements = {
 		['1'] = cast.Text,
 		['2'] = cast.Time,
@@ -399,8 +424,8 @@ local function Update(frame, settings)
 				element.Shield:SetPoint(DB.Shield.position.anchor, element, DB.Shield.position.anchor, DB.Shield.position.x, DB.Shield.position.y)
 			end
 
-			if SUI.IsRetail then
-				-- Retail: oUF uses SetAlphaFromBoolean(notInterruptible, 1, 0)
+			if UF.IsModernOUF then
+				-- The modern library uses SetAlphaFromBoolean(notInterruptible, 1, 0)
 				-- Widget must be Show()n for alpha changes to be visible
 				element.Shield:Show()
 				element.Shield:SetAlpha(0)
