@@ -5,8 +5,6 @@ local L = SUI.L
 local module = SUI:GetModule('Chatbox')
 
 -- Track last-used chat channel per session
-local lastChatType = nil
-local lastChatTarget = nil
 
 ----------------------------------------------------------------------------------------------------
 -- Alt+Click Invite
@@ -71,46 +69,6 @@ local function HandleTellTarget()
 	end
 
 	ChatFrame_OpenChat('/w ' .. target .. ' ', DEFAULT_CHAT_FRAME)
-end
-
-----------------------------------------------------------------------------------------------------
--- Channel Sticky
-----------------------------------------------------------------------------------------------------
-
-local function OnChatTypeChanged(editBox)
-	if not module.CurrentSettings.channelSticky then
-		return
-	end
-
-	local chatType = editBox:GetAttribute('chatType')
-	if chatType then
-		lastChatType = chatType
-		if chatType == 'WHISPER' then
-			lastChatTarget = editBox:GetAttribute('tellTarget')
-		elseif chatType == 'CHANNEL' then
-			lastChatTarget = editBox:GetAttribute('channelTarget')
-		else
-			lastChatTarget = nil
-		end
-	end
-end
-
-local function RestoreLastChannel(editBox)
-	if not module.CurrentSettings.channelSticky then
-		return
-	end
-	if not lastChatType then
-		return
-	end
-
-	editBox:SetAttribute('chatType', lastChatType)
-	if lastChatType == 'WHISPER' and lastChatTarget then
-		editBox:SetAttribute('tellTarget', lastChatTarget)
-	elseif lastChatType == 'CHANNEL' and lastChatTarget then
-		editBox:SetAttribute('channelTarget', lastChatTarget)
-	end
-
-	ChatEdit_UpdateHeader(editBox)
 end
 
 ----------------------------------------------------------------------------------------------------
@@ -192,21 +150,6 @@ function module:SetupInteractions()
 	if module.CurrentSettings.tellTarget then
 		SLASH_SUITARGETWHISPER1 = '/tt'
 		SlashCmdList['SUITARGETWHISPER'] = HandleTellTarget
-	end
-
-	-- Channel sticky
-	if module.CurrentSettings.channelSticky then
-		for i = 1, 10 do
-			local editBox = _G['ChatFrame' .. i .. 'EditBox']
-			if editBox then
-				editBox:HookScript('OnShow', RestoreLastChannel)
-				hooksecurefunc('ChatEdit_UpdateHeader', function(eb)
-					if eb == editBox then
-						OnChatTypeChanged(eb)
-					end
-				end)
-			end
-		end
 	end
 
 	-- Spam throttle

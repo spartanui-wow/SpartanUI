@@ -1236,19 +1236,6 @@ function module:BuildOptions()
 							SUI.DBM:RefreshSettings(module)
 						end,
 					},
-					channelSticky = {
-						name = L['Sticky channels'],
-						desc = L['Remember your last used chat channel when reopening the edit box'],
-						type = 'toggle',
-						order = 3,
-						get = function()
-							return module.CurrentSettings.channelSticky
-						end,
-						set = function(_, val)
-							module.DB.channelSticky = val
-							SUI.DBM:RefreshSettings(module)
-						end,
-					},
 					searchHeader = {
 						name = L['Search'],
 						type = 'header',

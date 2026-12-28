@@ -108,7 +108,6 @@ local defaults = {
 	chatFade = { delay = 15, speed = 3 },
 	editBoxPosition = 'BELOW',
 	spamThrottle = { enabled = false, window = 5, threshold = 3 },
-	channelSticky = true,
 	tellTarget = true,
 
 	editBoxBgColor = { r = 0.05, g = 0.05, b = 0.05, a = 0.7 },
