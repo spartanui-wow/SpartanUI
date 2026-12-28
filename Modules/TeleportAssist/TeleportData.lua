@@ -61,8 +61,9 @@ module.EXPANSION_NAMES = {
 ---@field mapX? number X coordinate (0-1) on the destination map
 ---@field mapY? number Y coordinate (0-1) on the destination map
 
--- Hearthstone variants (for random hearthstone feature)
----@type table<number, {isToy?: boolean, isItem?: boolean, icon: number, id: number, spellId: number, minExpansion?: number}>
+-- Hearthstone variants (for random hearthstone feature). Without an icon or spellId the game is
+-- asked for them, see module:GetHearthstoneArt
+---@type table<number, {isToy?: boolean, isItem?: boolean, icon?: number, id: number, spellId?: number, minExpansion?: number}>
 module.HEARTHSTONE_VARIANTS = {
 	-- Standard
 	{ isItem = true, icon = 134414, id = 6948, spellId = 8690, minExpansion = 0 }, -- Default Hearthstone
@@ -93,6 +94,15 @@ module.HEARTHSTONE_VARIANTS = {
 	{ isToy = true, icon = 4622300, id = 235016, spellId = 1217281, minExpansion = 10 }, -- Redeployment Module (TWW)
 	{ isToy = true, icon = 133469, id = 245970, spellId = 1240219, minExpansion = 10 }, -- P.O.S.T. Master's Express Hearthstone
 	{ isToy = true, icon = 5852174, id = 246565, spellId = 1242509, minExpansion = 10 }, -- Cosmic Hearthstone
+	{ isToy = true, id = 250411, minExpansion = 10 }, -- Timerunner's Hearthstone
+	{ isToy = true, id = 257736, minExpansion = 11 }, -- Lightcalled Hearthstone
+	{ isToy = true, id = 263489, minExpansion = 11 }, -- Naaru's Enfold
+	{ isToy = true, id = 263933, minExpansion = 11 }, -- Preyseeker's Hearthstone
+	{ isToy = true, id = 264367, minExpansion = 11 }, -- Mycomancer's Hearthspore
+	{ isToy = true, id = 265100, minExpansion = 11 }, -- Corewarden's Hearthstone
+	{ isToy = true, id = 281136, minExpansion = 11 }, -- Hiveborne Hearthstone
+	{ isToy = true, id = 281615, minExpansion = 11 }, -- Shadeweaver's Hearthstone
+	{ isToy = true, id = 288912, minExpansion = 11 }, -- Wood-Cursed Hearthstone
 	-- Covenant Hearthstones (Shadowlands)
 	{ isToy = true, icon = 3257748, id = 184353, spellId = 345393, minExpansion = 8 }, -- Kyrian Hearthstone
 	{ isToy = true, icon = 3514225, id = 183716, spellId = 342122, minExpansion = 8 }, -- Venthyr Sinstone
@@ -153,19 +163,24 @@ module.TELEPORT_DATA = {
 	{ id = 1254559, type = 'spell', name = 'Maisara Caverns', expansion = 'MID', minExpansion = 11 },
 	{ id = 1254563, type = 'spell', name = 'Nexus-Point Xenas', expansion = 'MID', minExpansion = 11 },
 	{ id = 1254400, type = 'spell', name = 'Windrunner Spire', expansion = 'MID', minExpansion = 11 },
+	{ id = 1286812, type = 'spell', name = 'Altar of Fangs', expansion = 'MID', minExpansion = 11 },
+	{ id = 1286801, type = 'spell', name = 'The Blinding Vale', expansion = 'MID', minExpansion = 11 },
+	{ id = 1286804, type = 'spell', name = 'Voidscar Arena', expansion = 'MID', minExpansion = 11 },
+	{ id = 1286809, type = 'spell', name = 'Murder Row', expansion = 'MID', minExpansion = 11 },
+	{ id = 1286807, type = 'spell', name = 'Den of Nalorakk', expansion = 'MID', minExpansion = 11 },
 
 	-- ==================== THE WAR WITHIN (11.x) ====================
 	-- Dungeons
 	{ id = 445269, type = 'spell', name = 'Stonevault', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.535, mapY = 0.432 },
 	{ id = 445416, type = 'spell', name = 'City of Threads', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.451, mapY = 0.792 },
-	{ id = 445414, type = 'spell', name = 'Cinderbrew Meadery', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.841, mapY = 0.207 },
-	{ id = 445417, type = 'spell', name = 'The Dawnbreaker', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.406, mapY = 0.584 },
-	{ id = 1216786, type = 'spell', name = 'Priory of the Sacred Flame', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.372, mapY = 0.479 },
-	{ id = 1237215, type = 'spell', name = 'Ara-Kara, City of Echoes', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.467, mapY = 0.851 },
-	{ id = 445440, type = 'spell', name = 'Darkflame Cleft', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.574, mapY = 0.490 },
-	{ id = 445444, type = 'spell', name = 'The Rookery', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.693, mapY = 0.212 },
-	{ id = 445441, type = 'spell', name = 'The Necrotic Wake', expansion = 'TWW', minExpansion = 10, mapId = 1533, mapX = 0.401, mapY = 0.455 },
-	{ id = 445443, type = 'spell', name = 'Grim Batol', expansion = 'TWW', minExpansion = 10, mapId = 241, mapX = 0.192, mapY = 0.541 },
+	{ id = 445414, type = 'spell', name = 'The Dawnbreaker', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.406, mapY = 0.584 },
+	{ id = 445417, type = 'spell', name = 'Ara-Kara, City of Echoes', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.467, mapY = 0.851 },
+	{ id = 445440, type = 'spell', name = 'Cinderbrew Meadery', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.841, mapY = 0.207 },
+	{ id = 445441, type = 'spell', name = 'Darkflame Cleft', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.574, mapY = 0.490 },
+	{ id = 445443, type = 'spell', name = 'The Rookery', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.693, mapY = 0.212 },
+	{ id = 445444, type = 'spell', name = 'Priory of the Sacred Flame', expansion = 'TWW', minExpansion = 10, mapId = 2274, mapX = 0.372, mapY = 0.479 },
+	{ id = 1216786, type = 'spell', name = 'Operation: Floodgate', expansion = 'TWW', minExpansion = 10, mapId = 2214, mapX = 0.420, mapY = 0.395 },
+	{ id = 1237215, type = 'spell', name = "Eco-Dome Al'dani", expansion = 'TWW', minExpansion = 10, mapId = 2371, mapX = 0.652, mapY = 0.684 },
 	-- Mage Teleports
 	{ id = 446540, type = 'spell', name = 'Teleport: Dornogal', expansion = 'TWW', class = 'MAGE', minExpansion = 10, mapId = 2274, mapX = 0.689, mapY = 0.202 },
 	{ id = 446534, type = 'spell', name = 'Portal: Dornogal', expansion = 'TWW', class = 'MAGE', isPortal = true, minExpansion = 10, mapId = 2274, mapX = 0.689, mapY = 0.202 },
@@ -229,6 +244,8 @@ module.TELEPORT_DATA = {
 	{ id = 373274, type = 'spell', name = 'Operation: Mechagon', expansion = 'BFA', minExpansion = 7, mapId = 876, mapX = 0.199, mapY = 0.281 },
 	{ id = 424167, type = 'spell', name = 'Waycrest Manor', expansion = 'BFA', minExpansion = 7, mapId = 876, mapX = 0.298, mapY = 0.555 },
 	{ id = 424187, type = 'spell', name = "Atal'Dazar", expansion = 'BFA', minExpansion = 7, mapId = 875, mapX = 0.488, mapY = 0.611 },
+	{ id = 1286828, type = 'spell', name = 'Temple of Sethraliss', expansion = 'BFA', minExpansion = 11 },
+	{ id = 1286831, type = 'spell', name = "Kings' Rest", expansion = 'BFA', minExpansion = 11 },
 	{ id = 445418, type = 'spell', name = 'Siege of Boralus', expansion = 'BFA', faction = 'Alliance', minExpansion = 7, mapId = 895, mapX = 0.734, mapY = 0.233 },
 	{ id = 464256, type = 'spell', name = 'Siege of Boralus', expansion = 'BFA', faction = 'Horde', minExpansion = 7, mapId = 895, mapX = 0.734, mapY = 0.233 },
 	{ id = 467553, type = 'spell', name = 'Motherlode', expansion = 'BFA', faction = 'Alliance', minExpansion = 7, mapId = 862, mapX = 0.561, mapY = 0.598 },
@@ -273,6 +290,8 @@ module.TELEPORT_DATA = {
 	{ id = 159896, type = 'spell', name = 'Iron Docks', expansion = 'WoD', minExpansion = 5, mapId = 543, mapX = 0.454, mapY = 0.113 },
 	{ id = 159899, type = 'spell', name = 'Shadowmoon Burial Grounds', expansion = 'WoD', minExpansion = 5, mapId = 539, mapX = 0.318, mapY = 0.425 },
 	{ id = 159898, type = 'spell', name = 'Skyreach', expansion = 'WoD', minExpansion = 5, mapId = 542, mapX = 0.355, mapY = 0.336 },
+	-- Midnight gave Skyreach a second teleport
+	{ id = 1254557, type = 'spell', name = 'Skyreach', expansion = 'WoD', minExpansion = 11, mapId = 542, mapX = 0.355, mapY = 0.336 },
 	{ id = 159902, type = 'spell', name = 'Upper Blackrock Spire', expansion = 'WoD', minExpansion = 5, mapId = 33, mapX = 0.790, mapY = 0.337 },
 	-- Mage Teleports - Alliance
 	{ id = 176248, type = 'spell', name = 'Teleport: Stormshield', expansion = 'WoD', class = 'MAGE', faction = 'Alliance', minExpansion = 5, mapId = 572, mapX = 0.733, mapY = 0.470 },

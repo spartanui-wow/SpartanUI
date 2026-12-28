@@ -71,12 +71,16 @@ local function BuildChallengeModeMap()
 			end
 
 			if candidates then
-				-- Pick the correct faction variant if applicable
+				-- Pick the correct faction variant if applicable, and one the player has learned
+				-- when a dungeon has more than one teleport
 				local bestEntry = nil
 				for _, entry in ipairs(candidates) do
 					if not entry.faction or entry.faction == playerFaction then
-						bestEntry = entry
-						break
+						bestEntry = bestEntry or entry
+						if C_SpellBook.IsSpellInSpellBook(entry.id) then
+							bestEntry = entry
+							break
+						end
 					end
 				end
 				-- Fallback to first candidate if no faction match

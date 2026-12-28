@@ -116,20 +116,23 @@ function module:OnEnable()
 	self:RegisterEvent('NEW_TOY_ADDED', 'OnTeleportSourceChanged')
 
 	-- Advance random hearthstone rotation when a hearthstone spell is cast
-	self:RegisterEvent('UNIT_SPELLCAST_SUCCEEDED', function(_, unit, _, spellID)
-		if unit ~= 'player' then
-			return
-		end
-		if not SUI.BlizzAPI.canaccessvalue(spellID) then
-			return
-		end
-		local current = module:GetCurrentRandomHearthstone()
-		if current and current.spellId and spellID == current.spellId then
-			C_Timer.After(1, function()
-				module:AdvanceRandomHearthstone()
-			end)
-		end
-	end)
+	-- Only the player's own casts: for other units even the unit name can be hidden
+	if not module.castWatcher then
+		module.castWatcher = CreateFrame('Frame')
+		module.castWatcher:SetScript('OnEvent', function(_, _, _, _, spellID)
+			if not module:IsEnabled() or not SUI.BlizzAPI.canaccessvalue(spellID) then
+				return
+			end
+			local current = module:GetCurrentRandomHearthstone()
+			local currentSpell = current and (current.spellId or select(2, module:GetHearthstoneArt(current)))
+			if currentSpell and spellID == currentSpell then
+				C_Timer.After(1, function()
+					module:AdvanceRandomHearthstone()
+				end)
+			end
+		end)
+	end
+	module.castWatcher:RegisterUnitEvent('UNIT_SPELLCAST_SUCCEEDED', 'player')
 
 	-- Handle deferred refresh after combat ends
 	self:RegisterEvent('PLAYER_REGEN_ENABLED', function()
@@ -209,6 +212,19 @@ local function IsToyAvailable(toyId)
 		return false
 	end
 	return PlayerHasToy(toyId) == true
+end
+
+---Icon and spell of a hearthstone, asking the game for what the list leaves out.
+---@param variant table An entry of module.HEARTHSTONE_VARIANTS
+---@return number|nil icon
+---@return number|nil spellId
+function module:GetHearthstoneArt(variant)
+	local spellId = variant.spellId
+	if not spellId and C_Item.GetItemSpell then
+		-- Nil until the game has loaded the item, so it is not remembered
+		spellId = select(2, C_Item.GetItemSpell(variant.id))
+	end
+	return variant.icon or C_Item.GetItemIconByID(variant.id), spellId
 end
 
 ---Check if an item is in inventory
@@ -409,13 +425,14 @@ function module:BuildAvailableTeleports()
 				-- Get actual item name
 				local itemName = C_Item.GetItemNameByID(hsVariant.id) or ('Hearthstone (' .. hsVariant.id .. ')')
 
+				local icon, spellId = module:GetHearthstoneArt(hsVariant)
 				local entry = {
 					id = hsVariant.id,
-					spellId = hsVariant.spellId,
+					spellId = spellId,
 					type = hsVariant.isToy and 'toy' or 'item',
 					name = itemName,
 					expansion = 'Home',
-					icon = hsVariant.icon,
+					icon = icon,
 					isHearthstone = true,
 					available = available,
 				}
@@ -521,11 +538,12 @@ function module:GetOwnedHearthstones()
 			end
 			if available then
 				local hsType = hsVariant.isToy and 'toy' or 'item'
+				local icon, spellId = module:GetHearthstoneArt(hsVariant)
 				local entry = {
 					id = hsVariant.id,
 					type = hsType,
-					icon = hsVariant.icon,
-					spellId = hsVariant.spellId,
+					icon = icon,
+					spellId = spellId,
 					name = C_Item.GetItemNameByID(hsVariant.id) or ('Hearthstone (' .. hsVariant.id .. ')'),
 				}
 				table.insert(allOwned, entry)
