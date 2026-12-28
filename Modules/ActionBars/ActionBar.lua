@@ -153,6 +153,9 @@ local PAGE_SNIPPET = [[
 	end
 	self:SetAttribute('state', newstate)
 	control:ChildUpdate('state', newstate)
+	if self:GetAttribute('twinCount') then
+		self:RunAttribute('UpdateTwins')
+	end
 ]]
 
 -- Button 12 turns into a leave button on vehicle pages, so a vehicle can always be left
@@ -191,6 +194,7 @@ end
 
 ---@class SUI.ActionBars.ActionBar : SUI.ActionBars.Bar
 ---@field id number
+---@field hasTwins? boolean Blizzard's hidden buttons follow this bar (Press and Hold Casting, Keybinds.lua)
 local ActionBar = {}
 
 ---Assign each button its action slot on every page, shifted by the bar's button offset.
@@ -226,6 +230,10 @@ function ActionBar:UpdateButtonStates()
 	end
 	for _, button in ipairs(self.buttons) do
 		button:UpdateAction(true)
+	end
+	-- The hidden buttons behind Press and Hold Casting follow the same slots
+	if self.hasTwins then
+		module:UpdateKeybinds()
 	end
 end
 
@@ -447,6 +455,7 @@ function module:UpdateActionBarConfig(bar)
 		button:SetAttribute('*unit2', global.rightClickSelfCast and 'player' or nil)
 		self:SkinThemeButton(button, themeSkin)
 	end
+	self:SyncTwinCasting(bar)
 end
 
 function module:UpdateButtonConfig()

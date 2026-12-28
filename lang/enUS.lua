@@ -1761,3 +1761,5 @@ L['This quest costs gold to finish, so it was not turned in automatically.'] = t
 L['Ready to hand in:'] = true
 L['You do not own a house yet.'] = true
 L['Stopped opening mail to keep the bag space you asked for.'] = true
+L['Press and Hold Casting'] = true
+L['Keep casting a spell for as long as you hold its key. This is the same setting as in the game options under Combat. It works on the bars that have key bindings of their own in the game (1, 3 to 6 and 13 to 15) and needs Cast on key press. If a key ever stops working in combat, turn this off.'] = true

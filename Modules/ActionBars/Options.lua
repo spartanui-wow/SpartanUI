@@ -685,6 +685,24 @@ local function BuildGeneralOptions()
 					SetCVar('ActionButtonUseKeyDown', value and '1' or '0')
 				end,
 			},
+			pressAndHold = {
+				name = L['Press and Hold Casting'],
+				desc = L['Keep casting a spell for as long as you hold its key. This is the same setting as in the game options under Combat. It works on the bars that have key bindings of their own in the game (1, 3 to 6 and 13 to 15) and needs Cast on key press. If a key ever stops working in combat, turn this off.'],
+				type = 'toggle',
+				order = 12.1,
+				hidden = function()
+					return not module:HasPressAndHold()
+				end,
+				disabled = function()
+					return not GetCVarBool('ActionButtonUseKeyDown')
+				end,
+				get = function()
+					return module:UsesPressAndHold()
+				end,
+				set = function(_, value)
+					SetCVar('ActionButtonUseKeyHeldSpell', value and '1' or '0')
+				end,
+			},
 			rightClickSelfCast = {
 				name = L['Right-click self cast'],
 				desc = L['Right-clicking a button casts the spell on yourself.'],

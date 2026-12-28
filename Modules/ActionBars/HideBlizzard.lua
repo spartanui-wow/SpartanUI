@@ -56,9 +56,10 @@ local function HideActionButton(button)
 	button:Hide()
 	button:UnregisterAllEvents()
 	button:SetAttribute('statehidden', true)
-	-- On Classic clients cutting this link makes the client fire extra events and stall
-	if IS_MAINLINE then
-		button.bar = nil
+	-- On Classic clients cutting this link makes the client fire extra events and stall. It has to
+	-- end up clean: the game reads it while a key casts through the button (Press and Hold Casting)
+	if IS_MAINLINE and button.bar ~= nil then
+		PurgeKey(button, 'bar')
 	end
 end
 
