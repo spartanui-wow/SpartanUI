@@ -43,6 +43,17 @@ local tooltips = {
 local whitebg = { bgFile = 'Interface\\AddOns\\SpartanUI\\images\\blank.tga', tile = false, edgeSize = 3, insets = { left = 0, right = 1, top = 0, bottom = 1 } }
 local ilvlTempData = {}
 
+---A unit's name for the "Target" and "Targeted By" lines. WoW Forever characters have a first and
+---a last name, and UnitName only gives the first.
+---@param unit string
+---@return string|nil name May be secret
+local function GetShortName(unit)
+	if RegionalUniqueNamesEnabled and RegionalUniqueNamesEnabled() and NameUtil and NameUtil.GetUnmodifiedUnitFullName and UnitIsPlayer(unit) then
+		return NameUtil.GetUnmodifiedUnitFullName(unit)
+	end
+	return (UnitName(unit))
+end
+
 ---Check if the modifier key condition is met for spell ID display
 ---@param setting string The modifier setting ('NONE', 'SHIFT', 'CTRL', 'ALT', 'ALL')
 ---@return boolean
@@ -650,18 +661,20 @@ local TooltipSetUnit = function(self, data)
 			end
 			GameTooltipTextLeft2:SetText(('|cff008000%s|r'):format(gName))
 
-			-- GetInspectItemLevel is only available in Mainline/Retail
-			local iLvl = ilvlTempData[uName .. '-' .. (uRealm or GetRealmName())]
-			if not iLvl and C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel then
-				iLvl = C_PaperDollInfo.GetInspectItemLevel('mouseover')
-			end
+			line = line + 1
+		end
+
+		-- GetInspectItemLevel is only available in Mainline/Retail
+		if C_PaperDollInfo and C_PaperDollInfo.GetInspectItemLevel and uName and SUI.BlizzAPI.canaccessvalue(uName) and SUI.BlizzAPI.canaccessvalue(uRealm) then
+			local iLvl = ilvlTempData[uName .. '-' .. (uRealm or GetRealmName())] or C_PaperDollInfo.GetInspectItemLevel('mouseover')
 			if iLvl == 0 then
-				NotifyInspect('mouseover')
+				-- Asking about someone else would empty an inspect window that is open
+				if CanInspect('mouseover') and not (InspectFrame and InspectFrame:IsShown()) then
+					NotifyInspect('mouseover')
+				end
 			elseif iLvl then
 				self:AddLine(format('|cffFED000iLvl:|r %s', iLvl))
 			end
-
-			line = line + 1
 		end
 
 		if SUI:IsTimerunner() then
@@ -748,7 +761,7 @@ local TooltipSetUnit = function(self, data)
 
 	local unitTarget = unit .. 'target'
 	if unit ~= 'player' and UnitExists(unitTarget) then
-		if UnitIsPlayer(unitTarget) and (SUI.IsRetail and not UnitHasVehicleUI(unitTarget)) then
+		if UnitIsPlayer(unitTarget) and not (UnitHasVehicleUI and UnitHasVehicleUI(unitTarget)) then
 			local targetClass = select(2, UnitClass(unitTarget))
 			-- A secret class token cannot be used as a table key.
 			if targetClass and SUI.BlizzAPI.canaccessvalue(targetClass) then
@@ -760,25 +773,27 @@ local TooltipSetUnit = function(self, data)
 		if not totColor then
 			totColor = { r = 1, g = 1, b = 1 }
 		end
-		self:AddDoubleLine(TARGET .. ':', format('|cff%02x%02x%02x%s|r', totColor.r * 255, totColor.g * 255, totColor.b * 255, UnitName(unitTarget)))
+		self:AddDoubleLine(TARGET .. ':', format('|cff%02x%02x%02x%s|r', totColor.r * 255, totColor.g * 255, totColor.b * 255, GetShortName(unitTarget)))
 	end
 
 	local inittest = IsInRaid() and 'raid1' or 'party1'
 	if IsInGroup() and (SUI.BlizzAPI.canaccesstable(inittest)) then
 		for i = 1, GetNumGroupMembers() do
 			local groupedUnit = IsInRaid() and 'raid' .. i or 'party' .. i
-			if UnitIsUnit(groupedUnit .. 'target', unit) then
+			-- On addon-restricted maps the game hides who is targeting whom
+			local isTargeting = UnitExists(groupedUnit) and UnitIsUnit(groupedUnit .. 'target', unit)
+			if SUI.BlizzAPI.canaccessvalue(isTargeting) and isTargeting then
 				local _, classToken = UnitClass(groupedUnit)
 				-- GenerateHexColorMarkup works on both colour tables and the
 				-- ColorMixin the engine returns for a secret class token;
 				-- colorStr is only present on the former.
 				local classColor = SUI.BlizzAPI.GetClassColor(classToken)
 				if classColor and classColor.GenerateHexColorMarkup then
-					_G.tinsert(targetList, classColor:GenerateHexColorMarkup() .. UnitName(groupedUnit) .. '|r')
+					_G.tinsert(targetList, classColor:GenerateHexColorMarkup() .. GetShortName(groupedUnit) .. '|r')
 				elseif classColor and classColor.colorStr then
-					_G.tinsert(targetList, format('|c%s%s|r', classColor.colorStr, UnitName(groupedUnit)))
+					_G.tinsert(targetList, format('|c%s%s|r', classColor.colorStr, GetShortName(groupedUnit)))
 				else
-					_G.tinsert(targetList, UnitName(groupedUnit))
+					_G.tinsert(targetList, GetShortName(groupedUnit))
 				end
 			end
 		end
