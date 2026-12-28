@@ -15,8 +15,19 @@ M.ChatPane = CP
 local BANNER_H = 26
 
 local InviteUnit = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
-local AddFriend = (C_FriendList and C_FriendList.AddFriend) or AddFriend
+local AddCharacterFriend = (C_FriendList and C_FriendList.AddFriend) or AddFriend
 local AddIgnore = (C_FriendList and C_FriendList.AddIgnore) or AddIgnore
+
+---Ask a player to be friends. WoW Forever keeps character friends on Battle.net instead of the
+---old friends list.
+---@param name string
+local function AddFriend(name)
+	if C_BattleNet and C_BattleNet.AreTitleFriendsEnabled and C_BattleNet.AreTitleFriendsEnabled() then
+		C_BattleNet.SendTitleFriendInviteByName(name)
+	else
+		AddCharacterFriend(name)
+	end
+end
 
 ---Actions for a conversation, shared by the header's more button and the list's right-click.
 ---@param convo MessengerConversation
