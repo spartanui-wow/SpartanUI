@@ -80,6 +80,49 @@ end
 UF.UnitFrame_OnEnter = UnitFrameOnEnter
 UF.UnitFrame_OnLeave = UnitFrameOnLeave
 
+---Who a frame shows and where: what its layout can depend on besides the settings. While this stays
+---the same, group events only need fresh data, not a new layout.
+---@param frame table
+---@return string|nil state nil when the game hides who the unit is
+local function GroupState(frame)
+	local unit = frame.unit
+	if not unit then
+		return 'empty'
+	end
+	local guid = UnitGUID(unit)
+	if not SUI.BlizzAPI.canaccessvalue(guid) then
+		return nil
+	end
+	local role = UnitGroupRolesAssigned and UnitGroupRolesAssigned(unit)
+	local _, instanceType = IsInInstance()
+	return ('%s|%s|%s|%s'):format(unit, tostring(guid), tostring(role), tostring(instanceType))
+end
+
+---@param frame table
+---@param dataOnly? boolean Lay the frame out again only if it shows someone else than last time
+local function RefreshGroupFrame(frame, dataOnly)
+	if not frame.UpdateAll then
+		return
+	end
+	local state = dataOnly and not frame.needsLayout and GroupState(frame)
+	if not state or state ~= frame.groupState then
+		frame:UpdateAll()
+	elseif frame:IsVisible() and frame.unit and UnitExists(frame.unit) then
+		frame:UpdateAllElements('OnUpdate')
+		frame:UpdateTags()
+	end
+end
+
+---Frames left out of a full update get one the next time they are shown.
+---@param frames table
+local function ForgetLayout(frames)
+	for _, f in pairs(frames) do
+		if f.UpdateAll then
+			f.groupState = nil
+		end
+	end
+end
+
 local function CreateUnitFrame(self, unit)
 	local frameName = self:GetName() or 'Unknown'
 	if UF.BuildDebug then
@@ -156,6 +199,8 @@ local function CreateUnitFrame(self, unit)
 
 	local function UpdateAll()
 		self.DB = UF.CurrentSettings[self.unitOnCreate]
+		self.needsLayout = InCombatLockdown() or nil
+		self.groupState = GroupState(self)
 		UpdateSize()
 
 		-- Apply custom position for partypet child frames
@@ -351,6 +396,8 @@ local function CreateUnitFrame(self, unit)
 	self:SetScript('OnEnter', UF.UnitFrame_OnEnter)
 	self:SetScript('OnLeave', UF.UnitFrame_OnLeave)
 	self.IsBuilt = true
+	-- The game does not let a frame created in combat take its size yet
+	self.needsLayout = InCombatLockdown() or nil
 
 	if not self.DB.enabled then
 		self:Disable()
@@ -496,21 +543,21 @@ function UF:SpawnFrames()
 				local firstElement = groupElement.header or groupElement.frames[1] or groupElement
 				if firstElement then
 					local isChildGroup = config.isChild and config.IsGroup
-					local function GroupFrameUpdateAll(groupFrame)
+					local function GroupFrameUpdateAll(groupFrame, dataOnly)
 						if isChildGroup then
 							-- Child groups (partypet, partytarget) are managed by header template.
 							-- Always update children - the Updater handles individual visibility.
 							for _, f in pairs(groupFrame.frames) do
-								if f.UpdateAll then
-									f:UpdateAll()
-								end
+								RefreshGroupFrame(f, dataOnly)
 							end
 						elseif config.useUnitWatch then
 							-- Boss/arena: visibility managed by oUF RegisterUnitWatch.
 							-- Do NOT touch attribute drivers or call Show/Hide.
 							for _, f in pairs(groupFrame.frames) do
-								if f.UpdateAll and f.unit and UnitExists(f.unit) then
-									f:UpdateAll()
+								if f.unit and UnitExists(f.unit) then
+									RefreshGroupFrame(f, dataOnly)
+								elseif not dataOnly then
+									f.groupState = nil
 								end
 							end
 						else
@@ -526,9 +573,7 @@ function UF:SpawnFrames()
 									RegisterAttributeDriver(headerElem, 'state-visibility', customVisibility)
 								end
 								for _, f in pairs(groupFrame.frames) do
-									if f.UpdateAll then
-										f:UpdateAll()
-									end
+									RefreshGroupFrame(f, dataOnly)
 								end
 							else
 								-- Check per-difficulty visibility override
@@ -545,11 +590,12 @@ function UF:SpawnFrames()
 										headerElem:Show()
 									end
 									for _, f in pairs(groupFrame.frames) do
-										if f.UpdateAll then
-											f:UpdateAll()
-										end
+										RefreshGroupFrame(f, dataOnly)
 									end
 								else
+									if not dataOnly then
+										ForgetLayout(groupFrame.frames)
+									end
 									for _, headerElem in ipairs(currentHeaders) do
 										headerElem:Hide()
 									end
@@ -576,17 +622,20 @@ function UF:SpawnFrames()
 	end
 
 	local pendingHeaderUpdates = {}
+	local soonTimer, lateTimer, needsFull
 
-	local function GroupWatcher(event)
-		-- Removed verbose debug logging - was causing log spam
-		if not InCombatLockdown() then
-			-- Update 1 second after login
-			if event == 'PLAYER_ENTERING_WORLD' or event == 'GROUP_JOINED' then
-				UF:ScheduleTimer(GroupWatcher, 1)
-				return
-			end
+	local function MarkHeaders()
+		for frameName, _ in pairs(UF.Unit:GetFrameList(true)) do
+			pendingHeaderUpdates[frameName] = true
+		end
+	end
 
-			UF:UpdateGroupFrames(event)
+	local function RunGroupUpdate()
+		if InCombatLockdown() then
+			MarkHeaders()
+		else
+			UF:UpdateGroupFrames(not needsFull)
+			needsFull = nil
 
 			-- Process any pending header updates that were deferred during combat
 			if next(pendingHeaderUpdates) then
@@ -607,11 +656,27 @@ function UF:SpawnFrames()
 				end
 				wipe(pendingHeaderUpdates)
 			end
+		end
+	end
+
+	-- These events come in bursts, so everything within a moment is handled once
+	local function RunSoon()
+		soonTimer = nil
+		RunGroupUpdate()
+	end
+	local function RunLate()
+		lateTimer = nil
+		needsFull = true
+		RunGroupUpdate()
+	end
+	local function GroupWatcher(event)
+		if event == 'PLAYER_ENTERING_WORLD' or event == 'GROUP_JOINED' then
+			-- Names and roles arrive a moment after logging in or joining
+			lateTimer = lateTimer or UF:ScheduleTimer(RunLate, 1)
+		elseif InCombatLockdown() then
+			MarkHeaders()
 		else
-			-- During combat, mark headers as needing update
-			for frameName, _ in pairs(UF.Unit:GetFrameList(true)) do
-				pendingHeaderUpdates[frameName] = true
-			end
+			soonTimer = soonTimer or UF:ScheduleTimer(RunSoon, 0.1)
 		end
 	end
 	UF:RegisterEvent('GROUP_ROSTER_UPDATE', GroupWatcher)
@@ -641,11 +706,12 @@ function UF:UpdateAll(event, ...)
 	UF:UpdateGroupFrames()
 end
 
-function UF:UpdateGroupFrames(event, ...)
+---@param dataOnly? boolean Only lay out frames that show someone else than last time
+function UF:UpdateGroupFrames(dataOnly)
 	for frameName, _ in pairs(UF.Unit:GetFrameList(true)) do
 		local frame = UF.Unit:Get(frameName)
 		if frame then
-			frame:UpdateAll()
+			frame:UpdateAll(dataOnly)
 		end
 	end
 end
