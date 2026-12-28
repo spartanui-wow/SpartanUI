@@ -58,7 +58,21 @@ local function Build(frame, DB)
 		Portrait3D:SetIgnoreParentAlpha(true)
 	end
 	hooksecurefunc(frame, 'SetAlpha', function(self, alpha)
-		UF:SyncPortraitAlpha(self, canAccess(alpha) and alpha or nil)
+		local portraitDB = self.DB and self.DB.elements and self.DB.elements.Portrait
+		if canAccess(alpha) then
+			if Portrait3D.hiddenFade then
+				Portrait3D.hiddenFade = nil
+				Portrait3D:SetAlpha(portraitDB and portraitDB.alpha or 1)
+			end
+			UF:SyncPortraitAlpha(self, alpha)
+			return
+		end
+		-- The model's own alpha takes no hidden number, but the widget's does
+		UF:SyncPortraitAlpha(self)
+		if portraitDB and portraitDB.followFade ~= false then
+			Portrait3D.hiddenFade = true
+			Portrait3D:SetAlpha(alpha)
+		end
 	end)
 	Portrait3D.PostUpdate = function(unit, event, shouldUpdate)
 		-- Loading a model resets its alpha

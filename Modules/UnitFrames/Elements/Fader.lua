@@ -69,11 +69,48 @@ local function EvaluateTriggers(frame, DB)
 	return false
 end
 
+---The alpha for a health or power trigger the game only answers in secret. With both hidden,
+---health decides.
+---@param unit string
+---@param DB table
+---@param shown number
+---@param faded number
+---@return number|nil alpha May be secret; nil when no enabled trigger is hidden
+local function HiddenTriggerAlpha(unit, DB, shown, faded)
+	if not UnitExists(unit) then
+		return nil
+	end
+	if DB.health and UnitHealthPercent and not canAccess(UnitHealth(unit)) then
+		return SUI.BlizzAPI.GetThresholdAlpha(function(curve)
+			return UnitHealthPercent(unit, true, curve)
+		end, DB.healthThreshold or 1, shown, faded)
+	end
+	if DB.power and UnitPowerPercent and not canAccess(UnitPower(unit)) then
+		return SUI.BlizzAPI.GetThresholdAlpha(function(curve)
+			return UnitPowerPercent(unit, nil, false, curve)
+		end, DB.powerThreshold or 0.5, shown, faded)
+	end
+end
+
 ---@param frame table
 ---@param DB table
 local function ApplyAlpha(frame, DB)
 	local targetAlpha
 	local shouldShow = EvaluateTriggers(frame, DB)
+	local rangeAlpha = frame.Range and frame._faderOutOfRange and (frame.Range.outsideAlpha or 0.3) or 1
+
+	if not shouldShow and not (frame._faderHovered and DB.hover) then
+		local hiddenAlpha = HiddenTriggerAlpha(frame.unit, DB, math.min(DB.maxAlpha, rangeAlpha), math.min(DB.minAlpha, rangeAlpha))
+		if hiddenAlpha then
+			-- We never learn this alpha, so there is nothing to animate between
+			if frame._faderAnimGroup and frame._faderAnimGroup:IsPlaying() then
+				frame._faderAnimGroup:Stop()
+			end
+			frame:SetAlpha(hiddenAlpha)
+			frame._faderTargetAlpha = nil
+			return
+		end
+	end
 
 	-- Hover always overrides to maxAlpha
 	if frame._faderHovered then
@@ -87,14 +124,11 @@ local function ApplyAlpha(frame, DB)
 	end
 
 	-- Combine with range if range is active
-	if frame.Range and frame._faderOutOfRange then
-		local rangeAlpha = frame.Range.outsideAlpha or 0.3
-		targetAlpha = math.min(targetAlpha, rangeAlpha)
-	end
+	targetAlpha = math.min(targetAlpha, rangeAlpha)
 
 	-- Apply with smooth transition if enabled
-	if DB.smooth and frame._faderAnim then
-		local currentAlpha = frame:GetAlpha()
+	local currentAlpha = frame:GetAlpha()
+	if DB.smooth and frame._faderAnim and canAccess(currentAlpha) then
 		local alreadyFading = frame._faderAnimGroup:IsPlaying() and frame._faderTargetAlpha == targetAlpha
 		if not alreadyFading and math.abs(currentAlpha - targetAlpha) > 0.01 then
 			frame._faderAnim:SetFromAlpha(currentAlpha)

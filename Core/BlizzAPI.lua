@@ -206,6 +206,37 @@ function BlizzAPI.GetHealthColor(calculator, curve)
 	return calculator:EvaluateCurrentHealthPercent(curve)
 end
 
+local thresholdCurves = {}
+
+---An alpha that depends on a health or power percent the game hides from us.
+---@param percentFor fun(curve?: table): any Reads the percent, through the curve when given one
+---@param threshold number 0 to 1
+---@param below number Alpha under the threshold
+---@param above number Alpha from the threshold up
+---@return number|nil alpha May be secret; only for SetAlpha. nil when the client cannot do this
+function BlizzAPI.GetThresholdAlpha(percentFor, threshold, below, above)
+	if not (C_CurveUtil and C_CurveUtil.CreateColorCurve) then
+		return nil
+	end
+	local key = ('%.2f|%.2f|%.2f'):format(threshold, below, above)
+	local curve = thresholdCurves[key]
+	if not curve then
+		curve = C_CurveUtil.CreateColorCurve()
+		curve:SetType(Enum.LuaCurveType.Step)
+		curve:AddPoint(0, CreateColor(1, 1, 1, below))
+		curve:AddPoint(threshold, CreateColor(1, 1, 1, above))
+		thresholdCurves[key] = curve
+	end
+	-- Where secrets carry a use, only the curve's own answer may set an alpha
+	local color
+	if BlizzAPI.HasSecretCaps then
+		color = curve:Evaluate(percentFor())
+	else
+		color = percentFor(curve)
+	end
+	return color and color.a
+end
+
 -- ============================================
 -- DURATION TEXT BINDING (Retail 12.0.7+)
 -- ============================================
