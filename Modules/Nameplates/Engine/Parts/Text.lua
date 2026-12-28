@@ -181,13 +181,23 @@ end
 
 ---Level color by difficulty (the game's own helpers), or nil.
 ---@param level integer
+---@param canAttack? boolean
+---@param playerLevel? integer
 ---@return table|nil
-local function DifficultyColor(level)
+local function DifficultyColor(level, canAttack, playerLevel)
 	local fn = _G.GetCreatureDifficultyColor or _G.GetQuestDifficultyColor
-	if not fn then
-		return nil
+	local ok, color
+	local plates = P.Caps:Client() == 'forever' and _G.NameplateLevelFrameMixin
+	if plates and plates.GetDifficultyColor and playerLevel then
+		-- Its own plates use other steps there than the rest of its interface, and one color for friends
+		if canAttack == false then
+			ok, color = true, _G.UNIT_LEVEL_NON_ATTACKABLE
+		else
+			ok, color = pcall(plates.GetDifficultyColor, plates, level - playerLevel)
+		end
+	elseif fn then
+		ok, color = pcall(fn, level)
 	end
-	local ok, color = pcall(fn, level)
 	if ok and type(color) == 'table' and color.r then
 		return { color.r, color.g, color.b, 1 }
 	end
@@ -439,7 +449,8 @@ Define('level', {
 		end
 		local elite = classification == 'elite' or classification == 'rareelite'
 		text:SetFormattedText(elite and '%d+' or '%d', level)
-		widget.autoColor = DifficultyColor(level)
+		local ctx = widget.plate.env.ctx or P.Context
+		widget.autoColor = DifficultyColor(level, facts.canAttack, ctx and ctx.playerLevel)
 	end,
 })
 

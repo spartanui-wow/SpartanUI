@@ -167,6 +167,34 @@ describe('text parts: level', function()
 	end)
 end)
 
+describe('text parts: level color', function()
+	it('follows the steps of the plates the game draws itself on Forever', function()
+		local asked
+		_G.NameplateLevelFrameMixin = {
+			GetDifficultyColor = function(_, diff)
+				asked = diff
+				return { r = 0.1, g = 0.2, b = 0.3 }
+			end,
+		}
+		_G.UNIT_LEVEL_NON_ATTACKABLE = { r = 0.4, g = 0.5, b = 0.6 }
+		local mine = P.Context.playerLevel
+		local plate, _, token = Live({ level = mine + 2, canAttack = true })
+		local r, g, b = Text(plate, 'level'):GetTextColor()
+		if P.Caps:Client() == 'forever' then
+			assert.equal(asked, 2)
+			assert.same({ r, g, b }, { 0.1, 0.2, 0.3 })
+			Done(plate, token)
+			local friend, _, friendToken = Live({ level = mine, canAttack = false, reaction = 5 })
+			assert.same({ (Text(friend, 'level'):GetTextColor()) }, { 0.4 })
+			Done(friend, friendToken)
+		else
+			assert.is_nil(asked)
+			Done(plate, token)
+		end
+		_G.NameplateLevelFrameMixin, _G.UNIT_LEVEL_NON_ATTACKABLE = nil, nil
+	end)
+end)
+
 describe('text parts: health', function()
 	it('shows health percent by plain math where health reads, never 100 while hurt', function()
 		local plate, unit, token = Live({ health = 500, healthMax = 1000 })
