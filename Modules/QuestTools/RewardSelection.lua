@@ -322,8 +322,7 @@ function module:HandleQuestComplete()
 
 		if upgradeID then
 			SUI:Print('Upgrade found! ' .. upgradeLink .. ' (' .. upgradeReason .. ')')
-			module:TurnInQuest(upgradeID)
-			if DB.autoequip then
+			if module:TurnInQuest(upgradeID) and DB.autoequip then
 				module.pendingEquipItemID = C_Item.GetItemInfoInstant(upgradeLink)
 			end
 		elseif greedID then
@@ -344,8 +343,7 @@ function module:HandleQuestComplete()
 
 		if upgradeID then
 			SUI:Print('Quest rewards upgrade ' .. upgradeLink .. ' (' .. upgradeReason .. ')')
-			module:TurnInQuest(upgradeID)
-			if DB.autoequip then
+			if module:TurnInQuest(upgradeID) and DB.autoequip then
 				module.pendingEquipItemID = C_Item.GetItemInfoInstant(upgradeLink)
 			end
 		elseif greedID then

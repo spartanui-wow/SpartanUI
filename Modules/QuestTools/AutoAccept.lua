@@ -32,6 +32,11 @@ function module:HandleQuestDetail()
 		end
 
 		if not IsAltKeyDown() and not module.Blacklist.isBlacklisted(GetQuestID()) then
+			-- The game asks before it turns on PvP, so that choice stays with the player
+			if QuestFlagsPVP and QuestFlagsPVP() then
+				module:LeaveToPlayer(L['This quest turns on PvP, so it was not accepted automatically.'])
+				return
+			end
 			AcceptQuest()
 		end
 	end
