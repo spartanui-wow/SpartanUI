@@ -25,6 +25,28 @@ local elementList = {
 	UF.IsModernOUF and 'AuraTracker',
 }
 
+---A group member's name the way the game's group header writes it, which is what it compares
+---the list with: players from another realm carry "-Realm".
+---@param unit string
+---@param raidIndex? number
+---@return string|nil
+local function GetHeaderName(unit, raidIndex)
+	local name, server
+	if raidIndex then
+		name = GetRaidRosterInfo(raidIndex)
+	else
+		name, server = UnitName(unit)
+	end
+	local canAccess = SUI.BlizzAPI.canaccessvalue
+	if not canAccess(name) or not name or not canAccess(server) then
+		return nil
+	end
+	if server and server ~= '' then
+		name = name .. '-' .. server
+	end
+	return name
+end
+
 -- Build the nameList string from settings
 local function BuildNameList(settings)
 	local names = {}
@@ -51,8 +73,8 @@ local function BuildNameList(settings)
 				if UnitExists(unit) then
 					local role = UnitGroupRolesAssigned(unit)
 					if role and SUI.BlizzAPI.canaccessvalue(role) and settings.autoAddRoles[role] then
-						local unitName = UnitName(unit)
-						if unitName and SUI.BlizzAPI.canaccessvalue(unitName) then
+						local unitName = GetHeaderName(unit, isRaid and i or nil)
+						if unitName then
 							-- Check not already in list
 							local found = false
 							for _, existing in ipairs(names) do
