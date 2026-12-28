@@ -109,6 +109,47 @@ oUF.Tags.Methods['SUI_smartlevel'] = function(unit, _, ...)
 	return string.format('%d', level)
 end
 
+---Text that disappears while a number is zero. The number may be hidden from addon code, so the
+---game decides: TruncateWhenZero gives an empty string at zero and WrapString only adds to a string
+---that is not empty. The number itself lands in the invisible part of a link.
+---@param value number May be secret
+---@param text string May be secret
+---@param color? string Color code such as '|cffff4444'
+---@return string
+local function TextUnlessZero(value, text, color)
+	return C_StringUtil.WrapString(C_StringUtil.TruncateWhenZero(value), (color or '') .. '|Hsui:', '|h' .. text .. '|h' .. (color and '|r' or ''))
+end
+
+---@param option string
+---@param ... string The tag's options
+---@return boolean
+local function HasOption(option, ...)
+	for i = 1, select('#', ...) do
+		if tostring(select(i, ...)) == option then
+			return true
+		end
+	end
+	return false
+end
+
+---Write a number the way the tag's options ask for (all of these accept hidden values).
+---@param value number May be secret
+---@param ... string The tag's options
+---@return string
+local function FormatValue(value, ...)
+	for i = 1, select('#', ...) do
+		local var = tostring(select(i, ...))
+		if var == 'short' or var == 'dynamic' then
+			return AbbreviateNumbers(value)
+		elseif var == 'plain' then
+			return tostring(value)
+		elseif var == 'comma' or var == 'formatted' then
+			return BreakUpLargeNumbers(value)
+		end
+	end
+	return BreakUpLargeNumbers(value)
+end
+
 -- Health deficit tag: shows missing health as negative abbreviated value (e.g., "-15K")
 -- Returns empty at full health. Uses red color (no comparison of secret values possible)
 oUF.Tags.Events['SUIHealthDeficit'] = 'UNIT_HEALTH UNIT_MAXHEALTH'
@@ -117,13 +158,8 @@ oUF.Tags.Methods['SUIHealthDeficit'] = function(unit)
 		return ''
 	end
 	local missing = UnitHealthMissing(unit)
-	-- Hide when at full health (missing == 0)
-	local truncated = C_StringUtil.TruncateWhenZero(missing)
-	if not truncated then
-		return ''
-	end
 	-- Secret values cannot be compared, so use a fixed color
-	return '|cffff4444-' .. AbbreviateNumbers(missing) .. '|r'
+	return TextUnlessZero(missing, '-' .. AbbreviateNumbers(missing), '|cffff4444')
 end
 
 --[[ WoW 12.0 UPDATED: Custom health/power tags rebuilt using secret-safe APIs
@@ -189,17 +225,8 @@ local function SUIHealth(unit, _, ...)
 		if not ok then
 			return ''
 		end
-		-- Check hideZero
-		for i = 1, select('#', ...) do
-			if tostring(select(i, ...)) == 'hideZero' then
-				local truncated = C_StringUtil.TruncateWhenZero(percent)
-				if not truncated then
-					return ''
-				end
-				break
-			end
-		end
-		return string.format('%d', percent)
+		local text = string.format('%d', percent)
+		return HasOption('hideZero', ...) and TextUnlessZero(percent, text) or text
 	end
 
 	-- Determine which value to display (current, missing, or max)
@@ -230,31 +257,8 @@ local function SUIHealth(unit, _, ...)
 		end
 	end
 
-	-- Check hideZero option
-	for i = 1, select('#', ...) do
-		if tostring(select(i, ...)) == 'hideZero' then
-			local truncated = C_StringUtil.TruncateWhenZero(value)
-			if not truncated then
-				return ''
-			end
-			break
-		end
-	end
-
-	-- Format the value based on options
-	for i = 1, select('#', ...) do
-		local var = tostring(select(i, ...))
-		if var == 'short' or var == 'dynamic' then
-			return AbbreviateNumbers(value) -- Secret-safe abbreviation (1.2K, 45M, etc)
-		elseif var == 'plain' then
-			return tostring(value) -- Plain, unformatted value
-		elseif var == 'comma' or var == 'formatted' then
-			return BreakUpLargeNumbers(value) -- Comma-separated (1,234,567)
-		end
-	end
-
-	-- Default: comma formatting
-	return BreakUpLargeNumbers(value)
+	local text = FormatValue(value, ...)
+	return HasOption('hideZero', ...) and TextUnlessZero(value, text) or text
 end
 
 ---Formats power values using WoW 12.0 secret-safe APIs
@@ -295,17 +299,8 @@ local function SUIPower(unit, _, ...)
 		if not ok then
 			return ''
 		end
-		-- Check hideZero
-		for i = 1, select('#', ...) do
-			if tostring(select(i, ...)) == 'hideZero' then
-				local truncated = C_StringUtil.TruncateWhenZero(percent)
-				if not truncated then
-					return ''
-				end
-				break
-			end
-		end
-		return string.format('%d', percent)
+		local text = string.format('%d', percent)
+		return HasOption('hideZero', ...) and TextUnlessZero(percent, text) or text
 	end
 
 	-- Determine which value to display (current, missing, or max)
@@ -324,31 +319,8 @@ local function SUIPower(unit, _, ...)
 		value = UnitPower(unit)
 	end
 
-	-- Check hideZero option
-	for i = 1, select('#', ...) do
-		if tostring(select(i, ...)) == 'hideZero' then
-			local truncated = C_StringUtil.TruncateWhenZero(value)
-			if not truncated then
-				return ''
-			end
-			break
-		end
-	end
-
-	-- Format the value based on options
-	for i = 1, select('#', ...) do
-		local var = tostring(select(i, ...))
-		if var == 'short' or var == 'dynamic' then
-			return AbbreviateNumbers(value) -- Secret-safe abbreviation (1.2K, 45M, etc)
-		elseif var == 'plain' then
-			return tostring(value) -- Plain, unformatted value
-		elseif var == 'comma' or var == 'formatted' then
-			return BreakUpLargeNumbers(value) -- Comma-separated (1,234,567)
-		end
-	end
-
-	-- Default: comma formatting
-	return BreakUpLargeNumbers(value)
+	local text = FormatValue(value, ...)
+	return HasOption('hideZero', ...) and TextUnlessZero(value, text) or text
 end
 
 -- Register the custom tags with oUF
