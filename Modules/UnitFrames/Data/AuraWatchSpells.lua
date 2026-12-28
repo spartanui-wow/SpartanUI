@@ -129,6 +129,11 @@ function AuraWatchSpells:GetClassSpells(playerClass)
 		end
 	end
 
+	-- Where the game hides auras in combat, heals over time belong to the Aura Tracker
+	if UF.IsModernOUF then
+		return spells
+	end
+
 	-- Healers get HoTs and defensives
 	local healerClasses = {
 		DRUID = true,
@@ -143,21 +148,14 @@ function AuraWatchSpells:GetClassSpells(playerClass)
 		-- Add healer's own HoTs
 		for spellID, data in pairs(self.HealerHoTs) do
 			if data.class == playerClass then
-				spells[spellID] = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = false }
+				spells[spellID] = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = false, displayInCombat = true }
 			end
 		end
 
 		-- Add defensives that this class can cast
 		for spellID, data in pairs(self.Defensives) do
 			if data.class == playerClass then
-				spells[spellID] = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = false }
-			end
-		end
-
-		-- Add Augmentation Evoker buffs for Evokers
-		if playerClass == 'EVOKER' then
-			for spellID, _ in pairs(self.AugmentationBuffs) do
-				spells[spellID] = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = false }
+				spells[spellID] = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = false, displayInCombat = true }
 			end
 		end
 	end

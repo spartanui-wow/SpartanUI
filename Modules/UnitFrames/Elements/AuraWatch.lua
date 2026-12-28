@@ -19,7 +19,23 @@ local function IsSpellInSpellBookCompat(spellID)
 	return false
 end
 
-local WATCHED_DEFAULTS = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = true, point = 'CENTER', xOffset = 0, yOffset = 0, displayInCombat = false }
+---Whether the player can cast a spell. Clients with spell ranks may only count the rank the
+---player has now, which the game gives us when asked by name.
+---@param spellID number
+---@return boolean
+local function CanCast(spellID)
+	if IsSpellInSpellBookCompat(spellID) then
+		return true
+	end
+	if SUI.IsRetail then
+		return false
+	end
+	local info = GetSpellInfoCompat(spellID)
+	local current = info and info.name and GetSpellInfoCompat(info.name)
+	return current ~= nil and current.spellID ~= spellID and IsSpellInSpellBookCompat(current.spellID)
+end
+
+local WATCHED_DEFAULTS = { enabled = true, onlyIfCastable = true, anyUnit = true, onlyShowMissing = true, point = 'CENTER', xOffset = 0, yOffset = 0, displayInCombat = false }
 
 -- A spell the player adds shows while it is up, whoever cast it
 local ADDED_SPELL = { enabled = true, onlyIfCastable = false, anyUnit = true, onlyShowMissing = false, point = 'CENTER', xOffset = 0, yOffset = 0, displayInCombat = true }
@@ -30,7 +46,7 @@ local ADDED_SPELL = { enabled = true, onlyIfCastable = false, anyUnit = true, on
 local function ResolveWatched(watched)
 	local resolved = {}
 	for spellID, setting in pairs(watched or GetDefaultWatched()) do
-		if type(spellID) == 'number' and type(setting) == 'table' then
+		if type(spellID) == 'number' and type(setting) == 'table' and not setting.removed then
 			-- Earlier versions saved an added spell as an empty table
 			local entry = CopyTable(next(setting) == nil and ADDED_SPELL or WATCHED_DEFAULTS)
 			for key, value in pairs(setting) do
@@ -64,8 +80,7 @@ local function Build(frame, DB)
 		if not settings then
 			return
 		end
-		local SpellKnown = IsSpellInSpellBookCompat(button.spellID)
-		if settings.onlyIfCastable and not SpellKnown then
+		if settings.onlyIfCastable and not CanCast(button.spellID) then
 			button:Hide()
 			return
 		end
@@ -105,6 +120,21 @@ local function Build(frame, DB)
 					return
 				end
 			end
+		end
+	end
+
+	-- Icons left on their starting spot share it as one centred row
+	element.PostUpdate = function(self)
+		local row = {}
+		for i = 1, #self do
+			local setting = self[i]:IsShown() and self[i].setting
+			if setting and setting.point == 'CENTER' and setting.xOffset == 0 and setting.yOffset == 0 then
+				row[#row + 1] = self[i]
+			end
+		end
+		for i, button in ipairs(row) do
+			button:ClearAllPoints()
+			button:SetPoint('CENTER', (i - (#row + 1) / 2) * (self.size + 2), 0)
 		end
 	end
 	frame.AuraWatch = element
@@ -172,6 +202,37 @@ local function Options(unitName, OptionSet, DB)
 		}
 	end
 
+	---Save a spell's settings, both live and in the profile.
+	---@param spellID number
+	---@param entry? table nil forgets the spell
+	local function saveSpell(spellID, entry)
+		if not UserSetting.watched then
+			UserSetting.watched = {}
+		end
+		ElementSettings.watched[spellID] = entry and CopyTable(entry)
+		UserSetting.watched[spellID] = entry and CopyTable(entry)
+		UF.Unit[unitName]:ElementUpdate('AuraWatch')
+	end
+
+	---@param spellID number
+	local function createShowSelect(spellID)
+		return {
+			type = 'select',
+			name = L['Show'],
+			order = spellID + 0.3,
+			values = { active = L['While it is up'], missing = L['When it is missing'] },
+			get = function()
+				local entry = ResolveWatched(ElementSettings.watched)[spellID]
+				return entry and entry.onlyShowMissing and 'missing' or 'active'
+			end,
+			set = function(_, val)
+				local entry = ResolveWatched(ElementSettings.watched)[spellID]
+				entry.onlyShowMissing = val == 'missing'
+				saveSpell(spellID, entry)
+			end,
+		}
+	end
+
 	-- Create a delete button for a spell
 	local function createDeleteButton(spellID)
 		return {
@@ -180,15 +241,9 @@ local function Options(unitName, OptionSet, DB)
 			width = 'half',
 			order = spellID + 0.5,
 			func = function()
-				-- Remove from settings
-				ElementSettings.watched[spellID] = nil
-				if UserSetting.watched then
-					UserSetting.watched[spellID] = nil
-				end
-
-				-- Rebuild list and update
+				-- A spell from the class list has to be marked, or it returns on the next login
+				saveSpell(spellID, GetDefaultWatched()[spellID] and { removed = true } or nil)
 				buildSpellList()
-				UF.Unit[unitName]:ElementUpdate('AuraWatch')
 			end,
 		}
 	end
@@ -198,12 +253,10 @@ local function Options(unitName, OptionSet, DB)
 		local spellsOpt = OptionSet.args.watched.args.spells.args
 		table.wipe(spellsOpt)
 
-		-- Add each watched spell (skip the '**' defaults key)
-		for spellID, _ in pairs(ElementSettings.watched or {}) do
-			if type(spellID) == 'number' then
-				spellsOpt['label' .. spellID] = createSpellLabel(spellID)
-				spellsOpt[tostring(spellID)] = createDeleteButton(spellID)
-			end
+		for spellID in pairs(ResolveWatched(ElementSettings.watched)) do
+			spellsOpt['label' .. spellID] = createSpellLabel(spellID)
+			spellsOpt['show' .. spellID] = createShowSelect(spellID)
+			spellsOpt[tostring(spellID)] = createDeleteButton(spellID)
 		end
 	end
 
@@ -234,16 +287,8 @@ local function Options(unitName, OptionSet, DB)
 			end
 		end
 
-		-- Add to settings
-		ElementSettings.watched[spellId] = CopyTable(ADDED_SPELL)
-		if not UserSetting.watched then
-			UserSetting.watched = {}
-		end
-		UserSetting.watched[spellId] = CopyTable(ADDED_SPELL)
-
-		-- Update UI
+		saveSpell(spellId, ADDED_SPELL)
 		buildSpellList()
-		UF.Unit[unitName]:ElementUpdate('AuraWatch')
 	end
 
 	OptionSet.args.hideWhenPhased = {
@@ -283,7 +328,13 @@ local function Options(unitName, OptionSet, DB)
 		args = {
 			desc = {
 				type = 'description',
-				name = L['Track important buffs and debuffs on party/raid members. Auras are auto-populated based on your class. Add custom spells using spell name or ID below.'],
+				name = function()
+					local text = L['Track important buffs and debuffs on party/raid members. Auras are auto-populated based on your class. Add custom spells using spell name or ID below.']
+					if UF.IsModernOUF then
+						text = text .. ' ' .. L['The game hides these icons during combat. To see a buff in combat, add it to the Aura Tracker instead.']
+					end
+					return text
+				end,
 				order = 0.5,
 			},
 			create = {
@@ -308,6 +359,8 @@ local function Options(unitName, OptionSet, DB)
 end
 
 ---@class SUI.UF.Unit.Settings.AuraWatch.Watched
+---@field enabled? boolean
+---@field removed? boolean The player took this spell off the class list
 ---@field anyUnit? boolean
 ---@field onlyShowMissing? boolean
 ---@field onlyIfCastable? boolean

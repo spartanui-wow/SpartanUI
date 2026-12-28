@@ -411,6 +411,15 @@ function Auras:BuildSpellIDMap(raw)
 	for id in raw:gmatch('%d+') do
 		map[tonumber(id)] = true
 		count = count + 1
+
+		-- Forever gives every rank its own ID; asked by name, the game answers with the player's rank
+		if SUI.IsForever then
+			local info = C_Spell.GetSpellInfo(tonumber(id))
+			local current = info and info.name and C_Spell.GetSpellInfo(info.name)
+			if current then
+				map[current.spellID] = true
+			end
+		end
 	end
 
 	if count > 0 then

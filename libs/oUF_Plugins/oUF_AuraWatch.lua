@@ -178,9 +178,25 @@ local function getBuffNames(element, spellID)
 	return names
 end
 
+---The watched spell an aura belongs to. Classic clients give every rank its own spell ID, so
+---there an aura also belongs to a watched spell that shares its name.
+---@return number|nil
+local function findWatched(element, AuraData)
+	local spellID = AuraData.spellId
+	if element.watched[spellID] then
+		return spellID
+	end
+	if not isRetail and AuraData.name and SUI.BlizzAPI.canaccessvalue(AuraData.name) then
+		for watchedID in pairs(element.watched) do
+			if getBuffNames(element, watchedID)[AuraData.name] then
+				return watchedID
+			end
+		end
+	end
+end
+
 local function markPresent(element, AuraData)
 	missing[AuraData.spellId] = nil
-	-- Classic clients give every rank its own spell ID
 	if not isRetail and AuraData.name and SUI.BlizzAPI.canaccessvalue(AuraData.name) then
 		for spellID in pairs(missing) do
 			if getBuffNames(element, spellID)[AuraData.name] then
@@ -196,6 +212,7 @@ local function postOnlyMissing(element, unit, offset)
 		local button, position = getIcon(element, visible, offset)
 
 		button.spellID = spellID
+		button.auraInstanceID = nil
 
 		local icon = C_Spell.GetSpellTexture(spellID)
 		handleElements(element, unit, button, setting, icon)
@@ -261,7 +278,7 @@ local function updateIcon(element, unit, index, offset, filter, isDebuff, visibl
 
 	button.caster = canAccessSource and AuraData.sourceUnit or nil
 	button.filter = filter
-	button.spellID = AuraData.spellId
+	button.spellID = findWatched(element, AuraData) or AuraData.spellId
 	button.auraInstanceID = AuraData.auraInstanceID
 	button.isDebuff = isDebuff
 	button.castByPlayer = canAccessCaster and AuraData.isFromPlayerOrPlayerPet or nil
@@ -271,7 +288,7 @@ local function updateIcon(element, unit, index, offset, filter, isDebuff, visibl
 
 	local show = (element.CustomFilter or customFilter)(element, unit, button, AuraData)
 
-	local setting = element.watched[AuraData.spellId]
+	local setting = element.watched[button.spellID]
 	markPresent(element, AuraData)
 
 	if show then
