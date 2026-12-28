@@ -90,6 +90,16 @@ function module:OnResurrectRequest(event, caster)
 		return
 	end
 
+	-- A resurrection cast during a fight is for the player to time, even when they are dead and so
+	-- out of combat themselves
+	if IsEncounterInProgress and IsEncounterInProgress() then
+		return
+	end
+	local casterFighting = caster and UnitAffectingCombat(caster)
+	if not SUI.BlizzAPI.canaccessvalue(casterFighting) or casterFighting then
+		return
+	end
+
 	if caster then
 		SUI:Print(L['Auto-accepting resurrection from'] .. ' ' .. caster)
 		AcceptResurrect()
