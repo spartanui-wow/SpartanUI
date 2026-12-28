@@ -13,7 +13,7 @@ local module = SUI:GetModule('PreyTracker') ---@type SUI.Module.PreyTracker
 -- Constants
 ----------------------------------------------------------------------------------------------------
 
-local PREY_WIDGET_TYPE = 31
+local PREY_WIDGET_TYPE = Enum.UIWidgetVisualizationType and Enum.UIWidgetVisualizationType.PreyHuntProgress or 31
 local PREY_PROGRESS_FINAL = 3
 local STAGE_LABELS = { 'Tracking', 'Stalking', 'Cornered', 'Kill' }
 
@@ -160,27 +160,48 @@ end
 -- Blizzard Widget Suppression
 ----------------------------------------------------------------------------------------------------
 
----Hide or show the default Blizzard prey hunt progress widget
----@param suppress boolean
-function module:SetWidgetSuppression(suppress)
-	-- Find and hide/show the Blizzard prey widget frame
-	if not UIWidgetTopCenterContainerFrame then
-		return
-	end
+-- The game puts its prey icon in one of these, today the one with the encounter bar
+local WIDGET_CONTAINERS = { 'UIWidgetPowerBarContainerFrame', 'UIWidgetTopCenterContainerFrame', 'UIWidgetBelowMinimapContainerFrame' }
+local hiddenWidgets = {}
 
-	-- Iterate children to find prey widget
-	local children = { UIWidgetTopCenterContainerFrame:GetChildren() }
-	for _, child in ipairs(children) do
-		if child.widgetType and child.widgetType == PREY_WIDGET_TYPE then
-			if suppress then
-				child:Hide()
-				child:SetAlpha(0)
-			else
-				child:Show()
-				child:SetAlpha(1)
+---@param widget Frame
+---@param hide boolean
+local function SetWidgetHidden(widget, hide)
+	hiddenWidgets[widget] = hide or nil
+	-- See-through instead of hidden: the game lays its widgets out by which ones exist
+	widget:SetAlpha(hide and 0 or 1)
+	widget:SetMouseMotionEnabled(not hide)
+	local final = Enum.PreyHuntProgressState and Enum.PreyHuntProgressState.Final
+	widget:SetMouseClickEnabled(not hide and final ~= nil and widget.progressState == final)
+end
+
+local function HidePreyWidgets()
+	for _, name in ipairs(WIDGET_CONTAINERS) do
+		local container = _G[name]
+		for _, widget in pairs(container and container.widgetFrames or {}) do
+			if widget.widgetType == PREY_WIDGET_TYPE then
+				SetWidgetHidden(widget, true)
 			end
 		end
 	end
+end
+
+---Hide or show the default Blizzard prey hunt progress widget
+---@param suppress boolean
+function module:SetWidgetSuppression(suppress)
+	if not suppress then
+		for widget in pairs(hiddenWidgets) do
+			SetWidgetHidden(widget, false)
+		end
+		return
+	end
+	HidePreyWidgets()
+	-- The game may build or fade in the widget on the same event we are reacting to
+	C_Timer.After(0.5, function()
+		if self.CurrentSettings and self.CurrentSettings.hideBlizzardWidget and self.state.activeQuestID then
+			HidePreyWidgets()
+		end
+	end)
 end
 
 ----------------------------------------------------------------------------------------------------
