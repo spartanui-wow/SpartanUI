@@ -105,7 +105,13 @@ def fn_record(lua, fn):
         elif isinstance(v, str) and key not in ('Namespace',):
             flags.append(key + '=' + v.split('.')[-1])
     policy = POLICY.get(str(fn['SecretArguments'] or ''), '')
-    nret = len(lua_list(fn['Returns']))
+    returns = lua_list(fn['Returns'])
+    nret = len(returns)
+    # 12.2.0: what each argument asks of a secret, and what each returned secret may be used for
+    for key, items, field in (('ArgCaps', args, 'SecretRequiredCaps'), ('RetCaps', returns, 'SecretCaps')):
+        caps = ['%d:%s' % (i, '+'.join(str(x) for x in scalar(lua, a[field]))) for i, a in enumerate(items, 1) if a[field] is not None]
+        if caps:
+            flags.append(key + '=' + ';'.join(caps))
     return '%s|%d|%d|%s' % (policy, unit_index, nret, ','.join(sorted(flags)))
 
 

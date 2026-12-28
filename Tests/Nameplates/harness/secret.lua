@@ -91,9 +91,31 @@ function S.Wrap(value)
 	else
 		proxy = setmetatable({}, meta)
 	end
-	hidden[proxy] = { v = value, kind = rawtype(value) }
+	-- A secret a test makes itself may go anywhere ('*'); the mock client tags what it hands out
+	hidden[proxy] = { v = value, kind = rawtype(value), caps = '*' }
 	S.count = S.count + 1
 	return proxy
+end
+
+---Say what a secret may be used for (12.2.0: SecretCaps in the docs). Plain values are left alone.
+---@param value any
+---@param caps string Names joined with '+', such as 'Scalar+Format'; '' for a secret with no use
+---@return any value
+function S.Tag(value, caps)
+	local h = hidden[value]
+	if h then
+		h.caps = caps
+	end
+	return value
+end
+
+---Whether a value may go where a use is asked for: plain values always.
+---@param value any
+---@param cap string
+---@return boolean
+function S.HasCap(value, cap)
+	local h = hidden[value]
+	return h == nil or h.caps == '*' or ('+' .. h.caps .. '+'):find('+' .. cap .. '+', 1, true) ~= nil
 end
 
 ---The value behind a secret (tests only); plain values come back unchanged.

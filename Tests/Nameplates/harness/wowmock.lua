@@ -242,14 +242,76 @@ end
 M.IsA = isA
 
 -- Types and methods that take secrets from addon code although their docs say AllowedWhenUntainted.
--- Duration and binding setters consume secrets in the engine (.context/patterns.md, 2026-06-17).
+-- Duration and binding setters consume secrets in the engine (root .context/secret-values.md, "Showing secrets").
 M.secretArgExempt = { Duration = true, DurationTextBinding = true }
+
+-- 12.2.0: each secret carries what it may be used for, and calls refuse one that does not fit.
+-- `RetCaps` on a source tags its returns; `ArgCaps` and `SecretArgumentsRequiredCaps` on a sink are
+-- checked against the arguments. Clients whose docs have none of these are not affected.
+local function parseCaps(text)
+	if not text then
+		return nil
+	end
+	local caps = {}
+	for index, names in text:gmatch('(%d+):([^;]+)') do
+		caps[tonumber(index)] = names
+	end
+	return caps
+end
+
+local function capsOf(spec)
+	local flags = parseSpec(spec).flags
+	return parseCaps(flags.ArgCaps), flags.SecretArgumentsRequiredCaps, parseCaps(flags.RetCaps)
+end
+
+---Raise when a secret argument may not be used here.
+local function checkCaps(label, argCaps, allCaps, ...)
+	for i = 1, select('#', ...) do
+		local value = (select(i, ...))
+		local need = argCaps and argCaps[i] or allCaps
+		if need and rawtype(value) == 'table' and not S.IsSecret(value) and not state[value] and value.GetRGBA then
+			for _, channel in ipairs({ value:GetRGBA() }) do
+				if not S.HasCap(channel, need) then
+					error(('%s: argument %d is a secret color without the capability %s'):format(label, i, need), 3)
+				end
+			end
+		elseif need and not S.HasCap(value, need) then
+			error(('%s: argument %d is a secret without the capability %s'):format(label, i, need), 3)
+		end
+	end
+end
+
+-- Does this client tag secrets at all?
+local HAS_CAPS = D.functions.hasallsecretcaps ~= nil
+local NO_CAPS = {}
+
+local function tagReturns(retCaps, ...)
+	for index = 1, select('#', ...) do
+		local value, caps = (select(index, ...)), retCaps[index] or ''
+		if rawtype(value) == 'table' and not S.IsSecret(value) and not state[value] and value.GetRGBA then
+			S.Tag(value.r, caps)
+			S.Tag(value.g, caps)
+			S.Tag(value.b, caps)
+			S.Tag(value.a, caps)
+		else
+			S.Tag(value, caps)
+		end
+	end
+	return ...
+end
 
 local function wrapMethod(typeName, name, spec, impl)
 	local p = parseSpec(spec)
 	local label = typeName .. ':' .. name
 	local guard = M.secrets and (p.policy == 'U' or p.policy == 'N') and not SECRET_INSPECTORS[name] and not M.secretArgExempt[typeName] and not M.secretArgExempt[label]
 	local needHitTest = p.flags.RequiresCanChangeHitTestPoints
+	local argCaps, allCaps, retCaps = capsOf(spec)
+	if HAS_CAPS then
+		local plainImpl = impl
+		impl = function(...)
+			return tagReturns(retCaps or NO_CAPS, plainImpl(...))
+		end
+	end
 	return function(self, ...)
 		local st = state[self]
 		if not st then
@@ -260,6 +322,9 @@ local function wrapMethod(typeName, name, spec, impl)
 		end
 		if needHitTest and not st.canHitTest then
 			error(label .. ': only allowed while CanChangeHitTestPoints() is true (the tick a unit is added)', 2)
+		end
+		if argCaps or allCaps then
+			checkCaps(label, argCaps, allCaps, ...)
 		end
 		return impl(self, ...)
 	end
@@ -1863,6 +1928,7 @@ local function wrapFunction(label, spec, impl)
 	local blocks = p.flags.HasRestrictions
 	local categories = M.SecretCategories(p.flags)
 	local borrowed
+	local argCaps, allCaps, retCaps = capsOf(spec)
 	return function(...)
 		if guard and S.Any(...) then
 			error(('%s: secret values are not allowed from addon code (SecretArguments = %s)'):format(label, p.policy == 'U' and 'AllowedWhenUntainted' or 'NotAllowed'), 2)
@@ -1871,6 +1937,9 @@ local function wrapFunction(label, spec, impl)
 			M.rec.blocked[#M.rec.blocked + 1] = { label = label, where = M.Caller() }
 			M.FireIfKnown('ADDON_ACTION_BLOCKED', 'TestAddon', label)
 			return
+		end
+		if argCaps or allCaps then
+			checkCaps(label, argCaps, allCaps, ...)
 		end
 		local cats, unitIndex, flags = categories, p.unit, p.flags
 		if M.restrict.forced and not cats then
@@ -1885,8 +1954,14 @@ local function wrapFunction(label, spec, impl)
 			if mode == 'nothing' then
 				return
 			elseif mode == 'secret' then
+				if HAS_CAPS then
+					return tagReturns(retCaps or NO_CAPS, wrapAllReturns(impl(...)))
+				end
 				return wrapAllReturns(impl(...))
 			end
+		end
+		if retCaps then
+			return tagReturns(retCaps, impl(...))
 		end
 		return impl(...)
 	end

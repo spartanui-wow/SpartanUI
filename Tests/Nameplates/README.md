@@ -43,8 +43,8 @@ data needs `C:/code/WOWUICode/wow-ui-source` (set `WOW_UI_SOURCE` to override).
 
 | Flavor | Branch | Secrets | Notes |
 |---|---|---|---|
-| retail | origin/live (12.1.0) | yes | |
-| ptr | origin/ptr2 (12.1.5) | yes | Not in the default set; `--flavor ptr` |
+| retail | origin/live (12.1.7) | yes | |
+| ptr | origin/ptr2 (12.2.0) | yes, with uses | Not in the default set; `--flavor ptr`. Run it for any change that shows hidden values |
 | forever | forever (1.60.1) | yes | Project id 18 |
 | mists | classic (5.5.4) | no | |
 | titan | classic_titan (3.80.2) | no | Project id 11 is an assumption; there is no Titan client |
@@ -113,6 +113,11 @@ raise when handed a secret; `AllowedWhenTainted` ones take it. `Duration` and `D
 objects are exempt (`M.secretArgExempt`; the root `.context/secret-values.md` says their setters take secrets in
 game). No runtime mock can catch boolean tests, comparison against another type or secret table keys:
 the lint does.
+
+**What a secret may be used for (12.2.0, flavor `ptr`).** The docs tag each returned secret (`SecretCaps`,
+`RetCaps` in the data files) and say what an argument asks for (`ArgCaps`, `SecretArgumentsRequiredCaps`).
+The mock tags what it hands out and refuses a secret that does not fit. `M.S.Wrap` alone fits everywhere;
+`M.S.Tag(M.S.Wrap(v), '')` makes one with no use, `'Scalar+Format'` one with those two.
 
 **Restricted mode.** `M.SetRestricted(true [, categories [, force]])` makes unit functions return
 secrets for any unit but the player, following each function's documented markers (`SecretReturns`,

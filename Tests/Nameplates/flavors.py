@@ -15,9 +15,9 @@ ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 UI_SOURCE = os.environ.get('WOW_UI_SOURCE', 'C:/code/WOWUICode/wow-ui-source')
 
 FLAVORS = {
-    'retail': {'ref': 'origin/live', 'project': 1, 'interface': 120100, 'default': True},
-    'ptr': {'ref': 'origin/ptr2', 'project': 1, 'interface': 120105, 'default': False},
-    'forever': {'ref': 'forever', 'project': 18, 'interface': 16001, 'default': True},
+    'retail': {'ref': 'origin/live', 'project': 1, 'interface': 120107, 'default': True},
+    'ptr': {'ref': 'origin/ptr2', 'project': 1, 'interface': 120200, 'default': False},
+    'forever': {'ref': 'origin/forever', 'project': 18, 'interface': 16001, 'default': True},
     'mists': {'ref': 'classic', 'project': 19, 'interface': 50504, 'default': True},
     'titan': {'ref': 'classic_titan', 'project': 11, 'interface': 38002, 'default': True},
     'tbc': {'ref': 'classic_anniversary', 'project': 5, 'interface': 20506, 'default': True},

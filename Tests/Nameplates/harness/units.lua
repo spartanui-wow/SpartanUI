@@ -432,7 +432,9 @@ FN.UnitDetailedThreatSituation = function(t, mob)
 	end
 	local entry = m.threat[u.guid]
 	if entry then
-		return entry.status == 3 or entry.status == 2, entry.status, entry.scaledPercent or 0, entry.rawPercent or 0, entry.value or 0
+		-- Whoever holds the mob is at 100 percent
+		local holds = entry.status == 3 or entry.status == 2
+		return holds, entry.status, entry.scaledPercent or (holds and 100 or 0), entry.rawPercent or 0, entry.value or 0
 	end
 end
 FN.UnitCastingInfo = function(t)
