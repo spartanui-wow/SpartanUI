@@ -140,6 +140,73 @@ function BlizzAPI.canaccesstable(tbl)
 end
 
 -- ============================================
+-- HIDDEN VALUES WITH A USE (Retail 12.2.0+)
+-- ============================================
+-- From 12.2.0 on a secret value carries what it may be used for (a bar's length, a yes or no, a
+-- color, text, a picture), and the game refuses it everywhere else. Some calls hand out secrets
+-- with no use at all. Those need another way, or whatever they drive has to stay off.
+-- ============================================
+
+---Whether this client tags secret values with their use.
+BlizzAPI.HasSecretCaps = hasallsecretcaps ~= nil
+
+local secretProbe
+local secretAccepted = {}
+
+---Whether a value may drive a widget. Plain values always may. A secret one is tried once per
+---session and source on a hidden widget of ours, so a source the game opens up later works again.
+---@param source string The call the value came from
+---@param use 'Toggle'|'Scalar' A yes or no (SetAlphaFromBoolean), or a bar's length (SetValue)
+---@param value any May be secret
+---@return boolean
+function BlizzAPI.CanShowSecret(source, use, value)
+	if not BlizzAPI.HasSecretCaps or not issecretvalue(value) then
+		return true
+	end
+	local accepted = secretAccepted[source]
+	if accepted == nil then
+		if not secretProbe then
+			secretProbe = CreateFrame('StatusBar')
+			secretProbe:Hide()
+		end
+		if use == 'Toggle' then
+			accepted = pcall(secretProbe.SetAlphaFromBoolean, secretProbe, value, 1, 0)
+		else
+			accepted = pcall(secretProbe.SetValue, secretProbe, value)
+		end
+		secretAccepted[source] = accepted
+	end
+	return accepted
+end
+
+---Whether two unit tokens are the same unit, as something SetAlphaFromBoolean takes.
+---The game can refuse to show UnitIsUnit's hidden answer. It never hides who a group member is, so
+---comparing GUIDs still finds them; two units outside the group then count as different.
+---@param unit1 string
+---@param unit2 string
+---@return boolean same May be secret
+function BlizzAPI.IsSameUnit(unit1, unit2)
+	local same = UnitIsUnit(unit1, unit2)
+	if BlizzAPI.CanShowSecret('UnitIsUnit', 'Toggle', same) then
+		return same
+	end
+	local guid1, guid2 = UnitGUID(unit1), UnitGUID(unit2)
+	return BlizzAPI.canaccessvalue(guid1) and BlizzAPI.canaccessvalue(guid2) and guid1 ~= nil and guid1 == guid2
+end
+
+---The color a unit's health percent has on a color curve.
+---@param calculator table A filled heal prediction calculator
+---@param curve table A color curve from 0 to 1
+---@return table color May hold secret numbers
+function BlizzAPI.GetHealthColor(calculator, curve)
+	if BlizzAPI.HasSecretCaps then
+		-- The calculator's answer is a number and never a color there; the curve's own answer is one
+		return curve:Evaluate(calculator:GetCurrentHealthPercent())
+	end
+	return calculator:EvaluateCurrentHealthPercent(curve)
+end
+
+-- ============================================
 -- DURATION TEXT BINDING (Retail 12.0.7+)
 -- ============================================
 

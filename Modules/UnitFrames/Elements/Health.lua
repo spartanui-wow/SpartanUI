@@ -1,4 +1,121 @@
 local UF, L = SUI.UF, SUI.L
+local BlizzAPI = SUI.BlizzAPI
+
+---The color curve a health bar follows, or nil when its color does not depend on health.
+---@param frame table
+---@param DB table
+---@return table|nil
+local function BuildHealthCurve(frame, DB)
+	local gradient = DB.gradient
+	if gradient and gradient.enabled then
+		local low, mid, high = gradient.lowColor or { 1, 0, 0, 1 }, gradient.midColor or { 1, 1, 0, 1 }, gradient.highColor or { 0, 1, 0, 1 }
+		local curve = C_CurveUtil.CreateColorCurve()
+		curve:SetType(Enum.LuaCurveType.Step)
+		curve:AddPoint(0, CreateColor(low[1], low[2], low[3], low[4] or 1))
+		curve:AddPoint(gradient.lowThreshold or 0.35, CreateColor(mid[1], mid[2], mid[3], mid[4] or 1))
+		curve:AddPoint(gradient.midThreshold or 0.65, CreateColor(high[1], high[2], high[3], high[4] or 1))
+		return curve
+	end
+	return DB.colorSmooth and frame.colors.health:GetCurve() or nil
+end
+
+---Modern library: color by health here instead of in the library, which asks the game for a color
+---in a way 12.2.0 refuses. Only where nothing more specific (class, reaction, tapped) did.
+---@param element table
+---@param color table|nil The color the library used
+local function PostUpdateColor(element, _, color)
+	if element.SUIHealthCurve and color and color == element.__owner.colors.health then
+		element:SetStatusBarColor(BlizzAPI.GetHealthColor(element.values, element.SUIHealthCurve):GetRGB())
+	end
+end
+
+---The clamped shield and heal amounts are secrets the game may refuse to draw. The totals are
+---always accepted but can be longer than the space left on the bar, so the bars get cut off at the
+---frame's edge instead.
+---@param element table
+local function UseTotals(element)
+	if element.SUIUsesTotals then
+		return
+	end
+	element.SUIUsesTotals = true
+	element.SUIPredictionClip:SetClipsChildren(true)
+	if element.HealingOther then
+		-- All heals start where the player's do and show past them
+		element.HealingOther:SetPoint('LEFT', element:GetStatusBarTexture(), 'RIGHT')
+		element.HealingOther:SetFrameLevel(math.max(1, element.HealingPlayer:GetFrameLevel() - 1))
+	end
+end
+
+---@param bar StatusBar|nil
+---@param max number May be secret
+---@param amount number May be secret
+local function SetPrediction(bar, max, amount)
+	if bar then
+		bar:SetMinMaxValues(0, max)
+		bar:SetValue(amount)
+	end
+end
+
+---The library's own update (libs/oUF/elements/health.lua), with a way around secrets the game
+---refuses to draw. Only used on clients that tag them.
+local function UpdateTagged(self, _, unit)
+	if not unit or self.__unit ~= unit then
+		return
+	end
+	local element = self.Health
+	local values = element.values
+	if element.PreUpdate then
+		element:PreUpdate(unit)
+	end
+
+	UnitGetDetailedHealPrediction(unit, 'player', values)
+	local max, cur = values:GetMaximumHealth(), values:GetCurrentHealth()
+	element:SetMinMaxValues(0, max)
+	if UnitIsConnected(unit) then
+		element:SetValue(cur, element.smoothing)
+	else
+		element:SetValue(max, element.smoothing)
+	end
+
+	local allHeal, playerHeal, otherHeal = values:GetIncomingHeals()
+	if not BlizzAPI.CanShowSecret('GetIncomingHeals', 'Scalar', allHeal) then
+		UseTotals(element)
+		allHeal, playerHeal = values:GetTotalIncomingHeals(), values:GetTotalIncomingHealsFromHealer()
+		otherHeal = allHeal
+	end
+	SetPrediction(element.HealingAll, max, allHeal)
+	SetPrediction(element.HealingPlayer, max, playerHeal)
+	SetPrediction(element.HealingOther, max, otherHeal)
+
+	local absorb, absorbClamped = values:GetDamageAbsorbs()
+	if not BlizzAPI.CanShowSecret('GetDamageAbsorbs', 'Scalar', absorb) then
+		UseTotals(element)
+		absorb = values:GetTotalDamageAbsorbs()
+	end
+	SetPrediction(element.DamageAbsorb, max, absorb)
+
+	local healAbsorb, healAbsorbClamped = values:GetHealAbsorbs()
+	if not BlizzAPI.CanShowSecret('GetHealAbsorbs', 'Scalar', healAbsorb) then
+		UseTotals(element)
+		healAbsorb = values:GetTotalHealAbsorbs()
+	end
+	SetPrediction(element.HealAbsorb, max, healAbsorb)
+
+	if BlizzAPI.CanShowSecret('GetDamageAbsorbs clamped', 'Toggle', absorbClamped) then
+		element.OverDamageAbsorbIndicator:SetAlphaFromBoolean(absorbClamped, 1, 0)
+	else
+		element.OverDamageAbsorbIndicator:SetAlpha(0)
+	end
+	if BlizzAPI.CanShowSecret('GetHealAbsorbs clamped', 'Toggle', healAbsorbClamped) then
+		element.OverHealAbsorbIndicator:SetAlphaFromBoolean(healAbsorbClamped, 1, 0)
+	else
+		element.OverHealAbsorbIndicator:SetAlpha(0)
+	end
+
+	if element.PostUpdate then
+		element:PostUpdate(unit, cur, max)
+	end
+end
 
 ---@param frame table
 ---@param DB table
@@ -132,7 +249,14 @@ local function Build(frame, DB)
 	frame.Health.colorHealth = true
 
 	-- Custom gradient thresholds: apply custom colors based on health percentage
-	if DB.gradient and DB.gradient.enabled then
+	if UF.IsModernOUF then
+		frame.Health.colorSmooth = false
+		frame.Health.SUIHealthCurve = BuildHealthCurve(frame, DB)
+		frame.Health.PostUpdateColor = PostUpdateColor
+		if BlizzAPI.HasSecretCaps then
+			frame.Health.Override = UpdateTagged
+		end
+	elseif DB.gradient and DB.gradient.enabled then
 		local gradDB = DB.gradient
 		frame.Health.PostUpdateColor = function(element, unit, r, g, b)
 			-- Only apply gradient when not using other color modes
@@ -175,6 +299,14 @@ local function Build(frame, DB)
 
 	frame.Health.DataTable = DB.text
 
+	-- Holds the prediction bars where they may have to be cut off at the frame's edge
+	local predictionParent = frame.Health
+	if UF.IsModernOUF and BlizzAPI.HasSecretCaps then
+		predictionParent = CreateFrame('Frame', nil, frame.Health)
+		predictionParent:SetAllPoints(frame.Health)
+		frame.Health.SUIPredictionClip = predictionParent
+	end
+
 	-- Heal prediction source mode: ALL (combined), MINE (player only), SPLIT (separate bars)
 	local healSource = DB.healPredictionSource or 'ALL'
 	local healPredTexture = UF:FindStatusBarTexture(DB.healPredictionTexture or 'Blizzard')
@@ -182,7 +314,7 @@ local function Build(frame, DB)
 	local othersHealColor = (DB.customColors and DB.customColors.useCustom and DB.customColors.othersHealColor) or { 0.0, 0.431, 0.369, 0.5 }
 
 	-- Combined heals bar (used in ALL mode)
-	local healingAll = CreateFrame('StatusBar', nil, frame.Health)
+	local healingAll = CreateFrame('StatusBar', nil, predictionParent)
 	healingAll:SetFrameLevel((DB.FrameLevel or 2) + 2)
 	healingAll:SetPoint('TOP', frame.Health, 'TOP')
 	healingAll:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
@@ -192,7 +324,7 @@ local function Build(frame, DB)
 	healingAll:SetWidth(200)
 
 	-- Player heals bar (used in MINE or SPLIT mode)
-	local healingPlayer = CreateFrame('StatusBar', nil, frame.Health)
+	local healingPlayer = CreateFrame('StatusBar', nil, predictionParent)
 	healingPlayer:SetFrameLevel((DB.FrameLevel or 2) + 2)
 	healingPlayer:SetPoint('TOP', frame.Health, 'TOP')
 	healingPlayer:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
@@ -202,7 +334,7 @@ local function Build(frame, DB)
 	healingPlayer:SetWidth(200)
 
 	-- Others' heals bar (used in SPLIT mode, anchored after player heals)
-	local healingOther = CreateFrame('StatusBar', nil, frame.Health)
+	local healingOther = CreateFrame('StatusBar', nil, predictionParent)
 	healingOther:SetFrameLevel((DB.FrameLevel or 2) + 2)
 	healingOther:SetPoint('TOP', frame.Health, 'TOP')
 	healingOther:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
@@ -234,7 +366,7 @@ local function Build(frame, DB)
 	local absorbMode = DB.absorbDisplayMode or 'ATTACHED'
 
 	-- Damage absorb bar (shields like Power Word: Shield)
-	local damageAbsorb = CreateFrame('StatusBar', nil, frame.Health)
+	local damageAbsorb = CreateFrame('StatusBar', nil, predictionParent)
 	damageAbsorb:SetFrameLevel((DB.FrameLevel or 2) + 3)
 	damageAbsorb:SetPoint('TOP', frame.Health, 'TOP')
 	damageAbsorb:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
@@ -252,7 +384,7 @@ local function Build(frame, DB)
 	damageAbsorb:SetWidth(200)
 
 	-- Heal absorb bar (effects that absorb incoming healing, like Necrotic Strike)
-	local healAbsorb = CreateFrame('StatusBar', nil, frame.Health)
+	local healAbsorb = CreateFrame('StatusBar', nil, predictionParent)
 	healAbsorb:SetFrameLevel((DB.FrameLevel or 2) + 3)
 	healAbsorb:SetPoint('TOP', frame.Health, 'TOP')
 	healAbsorb:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
@@ -330,8 +462,11 @@ local function Update(frame, settings)
 	element.colorDisconnected = DB.colorDisconnected
 	element.colorTapping = DB.colorTapping
 	element.colorReaction = DB.colorReaction
-	element.colorSmooth = DB.colorSmooth
+	element.colorSmooth = not UF.IsModernOUF and DB.colorSmooth
 	element.colorClass = DB.colorClass
+	if UF.IsModernOUF then
+		element.SUIHealthCurve = BuildHealthCurve(frame, DB)
+	end
 
 	-- Handle custom coloring
 	if DB.customColors and DB.customColors.useCustom then

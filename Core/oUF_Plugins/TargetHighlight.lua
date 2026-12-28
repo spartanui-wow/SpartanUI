@@ -14,7 +14,8 @@ mouseover). Each layer is any frame; its children (textures, border) show and hi
 ## Notes
 
 The layers are faded in and out with SetAlphaFromBoolean. On addon-restricted maps UnitIsUnit
-returns a secret boolean, which Lua may not test but this widget method accepts.
+returns a secret boolean, which Lua may not test but this widget method accepts. From 12.2.0 on
+the widget can refuse it too; SUI.BlizzAPI.IsSameUnit then finds group members another way.
 
 ## Options
 
@@ -72,7 +73,7 @@ local function Update(self, event)
 		elseif state == 'mouseover' and element.hovered then
 			layer:SetAlpha(1)
 		else
-			ShowWhen(layer, UnitIsUnit(unit, TOKENS[state]))
+			ShowWhen(layer, SUI.BlizzAPI.IsSameUnit(unit, TOKENS[state]))
 		end
 	end
 
