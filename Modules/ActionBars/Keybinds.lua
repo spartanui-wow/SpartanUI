@@ -22,7 +22,8 @@ local APPLY_SNIPPET = [[
 	-- An override bar showing a vehicle page counts as a vehicle
 	if mode == 'override' then
 		local overrideBar = self:GetFrameRef('overrideBar')
-		if overrideBar and (overrideBar:GetAttribute('actionpage') or 0) > 10 then
+		local page = overrideBar and tonumber(overrideBar:GetAttribute('actionpage')) or 0
+		if page > 10 or (HasVehicleActionBar and HasVehicleActionBar()) then
 			mode = 'vehicle'
 		end
 	end
@@ -40,7 +41,10 @@ local APPLY_SNIPPET = [[
 			local command = 'ACTIONBUTTON' .. i
 			for k = 1, select('#', GetBindingKey(command)) do
 				local key = select(k, GetBindingKey(command))
-				self:SetBindingClick(true, key, 'OverrideActionBarButton' .. i)
+				if key and key ~= '' then
+					-- The game's own command picks the vehicle button and counts as a key press
+					self:SetBinding(true, key, command)
+				end
 			end
 		end
 	end
@@ -73,7 +77,7 @@ function module:GetBindingDriver()
 		driver = '[petbattle] clear; '
 	end
 	if self:UseBlizzardVehicleUI() then
-		driver = driver .. '[overridebar] override; [vehicleui] vehicle; '
+		driver = driver .. '[vehicleui] vehicle; [overridebar] override; '
 	end
 	return driver .. 'bind'
 end

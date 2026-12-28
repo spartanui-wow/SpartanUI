@@ -103,7 +103,7 @@ module.DefaultClassPaging = BuildClassPaging()
 
 -- Vehicle, override, possess and skyriding bars all resolve through the same secure
 -- lookup, so one condition set works on every game version.
-local BASE_PAGING = '[overridebar][possessbar][shapeshift] possess; [bonusbar:5] possess; '
+local BASE_PAGING = '[overridebar][possessbar][shapeshift] possess; [bonusbar:5] possess; ' .. (module.HAS_VEHICLES and '[vehicleui] vehicleui; ' or '')
 local MANUAL_PAGING = '[bar:2] 2; [bar:3] 3; [bar:4] 4; [bar:5] 5; [bar:6] 6; '
 
 ---Build a bar's page driver. Order matters, the first matching rule wins: vehicle pages,
@@ -134,18 +134,22 @@ function module:GetPageDriver(bar)
 end
 
 local PAGE_SNIPPET = [[
-	if newstate == 'possess' or newstate == 'dragon' or newstate == '11' then
+	if newstate == 'possess' or newstate == 'dragon' or newstate == 'vehicleui' or newstate == '11' then
+		local page
 		if HasVehicleActionBar and HasVehicleActionBar() then
-			newstate = GetVehicleBarIndex()
+			page = GetVehicleBarIndex()
 		elseif HasOverrideActionBar and HasOverrideActionBar() then
-			newstate = GetOverrideBarIndex()
+			page = GetOverrideBarIndex()
 		elseif HasTempShapeshiftActionBar and HasTempShapeshiftActionBar() then
-			newstate = GetTempShapeshiftBarIndex()
+			page = GetTempShapeshiftBarIndex()
 		elseif HasBonusActionBar and HasBonusActionBar() and GetBonusBarIndex then
-			newstate = GetBonusBarIndex()
-		else
-			newstate = 12
+			page = GetBonusBarIndex()
 		end
+		-- Some vehicles bring no actions of their own: stay on the page already showing
+		if not page and newstate == 'vehicleui' then
+			return
+		end
+		newstate = page or 12
 	end
 	self:SetAttribute('state', newstate)
 	control:ChildUpdate('state', newstate)
@@ -198,11 +202,18 @@ function ActionBar:UpdateButtonStates()
 		return
 	end
 	self.appliedOffset, self.appliedExit = offset, exit
-	local exitPages = exit and GetExitPages() or {}
+	local specialPages = GetExitPages()
+	local exitPages = exit and specialPages or {}
 	for i, button in ipairs(self.buttons) do
 		local slot = (i + offset - 1) % NUM_BUTTONS + 1
 		for state = 1, NUM_STATES do
 			button:SetState(state, 'action', (state - 1) * NUM_BUTTONS + slot)
+		end
+		-- Newer clients keep vehicle and override actions on pages past the regular ones
+		for _, page in ipairs(specialPages) do
+			if page > NUM_STATES then
+				button:SetState(page, 'action', (page - 1) * NUM_BUTTONS + slot)
+			end
 		end
 		-- State 0 is used before the page driver fires for the first time
 		button:SetState(0, 'action', (self.id - 1) * NUM_BUTTONS + slot)

@@ -33,6 +33,7 @@ module.bars = {} ---@type table<string, SUI.ActionBars.Bar>
 -- only exist on some clients.
 local HAS_PETBATTLE = SUI.IsRetail or SUI.IsMOP or SUI.IsCata
 local HAS_VEHICLES = HAS_PETBATTLE or SUI.IsWrath or SUI.IsForever
+module.HAS_VEHICLES = HAS_VEHICLES
 
 local function DefaultBarVisibility(id)
 	if id == 1 then
