@@ -1475,6 +1475,31 @@ function module:SetupClock()
 	end
 end
 
+-- The game shows and hides the mail, difficulty and queue icons by itself, so an icon that is
+-- turned off is made invisible and click-through; its real state is still there when turned on
+local iconMouse = setmetatable({}, { __mode = 'k' })
+
+---@param frame Frame
+---@param enabled boolean|nil
+local function SetIconEnabled(frame, enabled)
+	enabled = enabled ~= false
+	if not enabled and not iconMouse[frame] then
+		iconMouse[frame] = {}
+		for _, region in ipairs({ frame, frame:GetChildren() }) do
+			iconMouse[frame][region] = region:IsMouseEnabled()
+			region:EnableMouse(false)
+		end
+	elseif enabled and iconMouse[frame] then
+		for region, mouse in pairs(iconMouse[frame]) do
+			region:EnableMouse(mouse)
+		end
+		iconMouse[frame] = nil
+	else
+		return
+	end
+	frame:SetAlpha(enabled and 1 or 0)
+end
+
 function module:SetupMailIcon()
 	local mailSettings = module.Settings.elements and module.Settings.elements.mailIcon or module.Settings.mailIcon
 	if not mailSettings then
@@ -1493,6 +1518,7 @@ function module:SetupMailIcon()
 		return
 	end
 
+	SetIconEnabled(mailFrame, mailSettings.enabled)
 	if mailSettings.enabled then
 		-- Mark the MailFrame to be ignored by the IndicatorFrame's automatic layout
 		if UsesModernMinimap and mailFrame then
@@ -1503,7 +1529,6 @@ function module:SetupMailIcon()
 			module:PositionItem(mailFrame, mailSettings.position)
 		end
 		mailFrame:SetScale(mailSettings.scale or 1)
-		-- mailFrame:Show()
 
 		-- Hook the animation finished event to reapply our positioning
 		if UsesModernMinimap and mailFrame.NewMailAnim and not mailFrame.NewMailAnim.suiHooked then
@@ -1525,8 +1550,6 @@ function module:SetupMailIcon()
 			end)
 			mailFrame.MailReminderAnim.suiHooked = true
 		end
-		-- else
-		-- mailFrame:Hide()
 	end
 end
 
@@ -1604,6 +1627,10 @@ function module:SetupInstanceDifficulty()
 		return
 	end
 
+	SetIconEnabled(difficulty, difficultySettings.enabled)
+	if not UsesModernMinimap and GuildInstanceDifficulty then
+		SetIconEnabled(GuildInstanceDifficulty, difficultySettings.enabled)
+	end
 	if difficultySettings.enabled then
 		if difficultySettings.position then
 			module:PositionItem(difficulty, difficultySettings.position)
@@ -1630,6 +1657,7 @@ function module:SetupQueueStatus()
 		return
 	end
 
+	SetIconEnabled(queueFrame, queueSettings.enabled)
 	if queueSettings.enabled then
 		if queueSettings.position then
 			module:PositionItem(queueFrame, queueSettings.position)
