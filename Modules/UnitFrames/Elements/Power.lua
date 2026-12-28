@@ -137,9 +137,9 @@ local function Update(frame, settings)
 	-- Set reverse fill direction
 	element:SetReverseFill(DB.reverseFill or false)
 
-	-- Set smooth animation (Retail hardware smoothing)
-	if SUI.IsRetail and DB.smoothAnimation then
-		element.smoothing = Enum.StatusBarInterpolation.Linear
+	-- Set smooth animation (the game moves the bar by itself)
+	if UF.IsModernOUF and DB.smoothAnimation then
+		element.smoothing = Enum.StatusBarInterpolation.ExponentialEaseOut
 	else
 		element.smoothing = nil -- Disable hardware smoothing if turned off or on Classic
 	end

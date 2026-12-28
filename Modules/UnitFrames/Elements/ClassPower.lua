@@ -1,5 +1,30 @@
 local UF, L = SUI.UF, SUI.L
 
+---Color the bars: the player's class color or their own color when chosen, otherwise the color
+---the unit frame library picked for this resource.
+---@param element table
+local function ApplyColor(element)
+	local DB = element.DB
+	local r, g, b
+	if DB and DB.useClassColors then
+		local color = (_G.CUSTOM_CLASS_COLORS or RAID_CLASS_COLORS)[select(2, UnitClass('player'))]
+		if color then
+			r, g, b = color.r, color.g, color.b
+		end
+	elseif DB and DB.customColor then
+		r, g, b = unpack(DB.customColor)
+	end
+	if not r and element.SUIDefaultColor then
+		r, g, b = unpack(element.SUIDefaultColor)
+	end
+	if not r then
+		return
+	end
+	for i = 1, #element do
+		element[i]:SetStatusBarColor(r, g, b)
+	end
+end
+
 ---@param frame table
 ---@param DB table
 local function Build(frame, DB)
@@ -80,6 +105,16 @@ local function Build(frame, DB)
 		end
 	end
 
+	-- One library passes a color object, the other three numbers
+	ClassPower.PostUpdateColor = function(element, color, g, b)
+		if type(color) == 'table' then
+			element.SUIDefaultColor = { color:GetRGB() }
+		elseif color then
+			element.SUIDefaultColor = { color, g, b }
+		end
+		ApplyColor(element)
+	end
+
 	frame.ClassPower = ClassPower
 end
 
@@ -118,6 +153,7 @@ local function Update(frame)
 		end
 		element[i]:SetStatusBarTexture(UF:FindStatusBarTexture(DB.texture))
 	end
+	ApplyColor(element)
 end
 
 ---@param unitName string
