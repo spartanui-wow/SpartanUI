@@ -23,7 +23,7 @@ local L = P.L
 --   Gallery (UI/Gallery.lua): on the Style and Sharing pages every plate asks
 --     Gallery:ResolveShown(situation, sizeKey) for the hovered card's or the pasted style;
 --     GALLERY_HOVER and GALLERY_PREVIEW redraw the panel; Gallery:ClearPreview() when it hides.
---   Designer (UI/Designer.lua, .context/nameplates.md section 12): on Customize the large plate's
+--   Designer (UI/Designer.lua, .context/nameplates-options.md): on Customize the large plate's
 --     click areas, selection, drag, nudge and keys belong to Designer:Attach(ctx, plate) (after the
 --     small plates registered theirs) and Designer:Detach(); the panel title, hint, footer and extra
 --     toolbar items come from Designer:Title/Hint/Footer/ToolbarItems; "Preview as" reads and

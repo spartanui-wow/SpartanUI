@@ -5,7 +5,7 @@ project    WOW_PROJECT_ID the mock reports
 interface  the fourth return of GetBuildInfo
 default    run by run.py when no --flavor is given
 
-The interface numbers come from .context/common-pitfalls.md ("Current interface numbers", 2026-09-28).
+The interface numbers come from the root .context/client-flavors.md ("Telling clients apart").
 Titan's project id is an assumption (it is a Wrath-era client); there is no Titan client to check it on.
 """
 import os

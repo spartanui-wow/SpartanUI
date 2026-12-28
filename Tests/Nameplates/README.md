@@ -110,7 +110,7 @@ A secret errors on arithmetic, comparison, length, indexing, assignment and call
 `tostring` and `string.format` give secret strings; `type()` reports the hidden type. On clients with
 secrets, functions and methods documented `SecretArguments = AllowedWhenUntainted` or `NotAllowed`
 raise when handed a secret; `AllowedWhenTainted` ones take it. `Duration` and `DurationTextBinding`
-objects are exempt (`M.secretArgExempt`; patterns.md 2026-06-17 says their setters take secrets in
+objects are exempt (`M.secretArgExempt`; the root `.context/secret-values.md` says their setters take secrets in
 game). No runtime mock can catch boolean tests, comparison against another type or secret table keys:
 the lint does.
 

@@ -11,8 +11,7 @@ Writes, for each look in LOOKS:
   tools/painted/out/nameplates.json         the numbers, also printed as the Lua table for Painted.lua
   tools/painted/out/nameplates.lua          the same table as Lua, for the nameplate tests
 
-How a plate is made (patterns.md "Screen-Wide Art Is Left, Center And Right Pictures", pitfall "Art
-Cut To A Fixed File Size Gets Stretched"):
+How a plate is made (root .context/ui-widgets.md, "Textures and art files"):
   1. The look's UnitFrame-NoPortrait.png plate is cut apart at its own resolution: the frame above
      and below the bar window, a few rows of the window next to each painted end, and both ends.
      Each end keeps its own rows (so a leaf or bracket stays whole); the bands between them are
