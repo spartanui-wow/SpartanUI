@@ -26,6 +26,8 @@ module.BarPosition = {
 			--
 			['BT4BarStanceBar'] = SUI.ModernActionButtons and 'BOTTOM,SUI_BottomAnchor,BOTTOM,-285,192' or 'TOP,SpartanUI,TOP,-336,0',
 			['BT4BarPetBar'] = SUI.ModernActionButtons and 'BOTTOM,SUI_BottomAnchor,BOTTOM,-661,191' or 'TOP,SpartanUI,TOP,-645,0',
+			-- No class has both a stance bar and a totem bar, so the totem bar takes the stance bar's place
+			['MultiCastActionBarFrame'] = SUI.ModernActionButtons and 'BOTTOM,SUI_BottomAnchor,BOTTOM,-285,189' or 'TOP,SpartanUI,TOP,-336,0',
 			--
 			['BT4BarMicroMenu'] = SUI.ModernActionButtons and 'BOTTOM,SUI_BottomAnchor,BOTTOM,340,191' or 'TOP,SpartanUI,TOP,374,0',
 			['BT4BarBagBar'] = SUI.ModernActionButtons and 'BOTTOM,SUI_BottomAnchor,BOTTOM,707,193' or 'TOP,SpartanUI,TOP,652,0',
@@ -267,6 +269,26 @@ function module:GetActiveSystem()
 	return module.activeSystem or self:GetEffectiveSystem()
 end
 
+---Bartender4's frame for a bar. Themes and movers know the totem bar as 'MultiCastActionBarFrame',
+---but Bartender4 draws its own (BT4BarTotemBar, called BT4BarMultiCast in older versions) and puts
+---the game's frame away. Without a totem bar of its own there is nothing to move.
+---@param key string
+---@return Frame|nil
+function module:GetBartender4Frame(key)
+	if key ~= 'MultiCastActionBarFrame' then
+		return _G[key]
+	end
+	local bar = _G.BT4BarTotemBar or _G.BT4BarMultiCast
+	if bar then
+		return bar
+	end
+	local blizzardBar = _G[key]
+	if blizzardBar and Bartender4 and Bartender4.UIHider and blizzardBar:GetParent() == Bartender4.UIHider then
+		return nil
+	end
+	return blizzardBar
+end
+
 ---The frame the active bar system uses for a bar. Keys are the Bartender4 bar names that
 ---themes use (BT4Bar1, BT4BarPetBar ...), whichever system is running.
 ---@param key string
@@ -276,10 +298,7 @@ function module:GetBarFrame(key)
 	if system == 'SpartanUI' then
 		return SUI.ActionBars and SUI.ActionBars:IsActive() and SUI.ActionBars:GetBar(key) or nil
 	elseif system == 'Bartender4' then
-		if key == 'MultiCastActionBarFrame' and _G.BT4BarMultiCast then
-			return _G.BT4BarMultiCast
-		end
-		return _G[key]
+		return module:GetBartender4Frame(key)
 	end
 	return nil
 end

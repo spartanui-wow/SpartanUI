@@ -159,16 +159,6 @@ local FrameList = {
 }
 ------------------------------------------------------------
 
--- Theme data and movers keep the 'MultiCastActionBarFrame' key. When Bartender4 runs its own
--- totem bar it holds Blizzard's frame inside BT4BarMultiCast and re-anchors it on every layout
--- (including in combat on Edit Mode clients), so move Bartender4's bar instead of the frame inside it.
-local function GetBarFrame(key)
-	if key == 'MultiCastActionBarFrame' and _G.BT4BarMultiCast then
-		return _G.BT4BarMultiCast
-	end
-	return _G[key]
-end
-
 -- Bartender4 Items
 
 -- Creates the SUI BT4 Profile
@@ -266,7 +256,7 @@ local function RefreshConfig()
 
 	-- Position Bars
 	for _, v in ipairs(FrameList) do
-		local f = GetBarFrame(v)
+		local f = module:GetBartender4Frame(v)
 		if f and positionData[v] and type(positionData[v]) == 'string' and positionData[v] ~= '' then
 			if f.scale then
 				-- Use forced=true so theme scale changes apply even if bar was moved.
@@ -290,7 +280,7 @@ local function BTMover(BarName, DisplayName)
 	if not BarName then
 		return
 	end
-	local bar = GetBarFrame(BarName)
+	local bar = module:GetBartender4Frame(BarName)
 	if bar then
 		function bar:LoadPosition() end
 		function bar:GetConfigScale()
