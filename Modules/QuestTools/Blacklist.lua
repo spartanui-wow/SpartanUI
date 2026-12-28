@@ -216,7 +216,7 @@ function module.Blacklist.isBlacklisted(lookupId)
 	end
 
 	-- Check for direct match in blacklists or wildcard match
-	if SUI:IsInTable(gossipBlacklist, name) or SUI:IsInTable(module.TempBlackList, name) then
+	if SUI:IsInTable(gossipBlacklist, name) or module.TempBlackList[name] then
 		module.debug(name .. '---IS BLACKLISTED')
 		return true
 	elseif isInPairSearch(wildcardBlacklist, name) or isInPairSearch(questBlacklist, name) then

@@ -112,10 +112,15 @@ function module:GetGlobalDB()
 end
 
 function module:GetItemAmount(isCurrency, item)
-	local currency = C_CurrencyInfo.GetCurrencyInfo(item)
-	local amount = isCurrency and (currency.quantity or C_Item.GetItemCount(item, nil, true))
-	return amount and amount or 0
+	if isCurrency then
+		local currency = C_CurrencyInfo.GetCurrencyInfo(item)
+		return currency and currency.quantity or 0
+	end
+	return C_Item.GetItemCount(item, nil, true) or 0
 end
+
+-- Retail and WoW Forever say which item a quest gave
+local HAS_LOOT_EVENT = C_EventUtils and C_EventUtils.IsEventValid and C_EventUtils.IsEventValid('QUEST_LOOT_RECEIVED') or false
 
 function module:OnInitialize()
 	-- Register namespace first
@@ -282,6 +287,10 @@ function module:OnEnable()
 		if SUI:IsModuleDisabled(module) then
 			return
 		end
+		if event == 'GOSSIP_CLOSED' then
+			module:HandleGossipClosed()
+			return
+		end
 		debug(event)
 		lastEvent = event
 
@@ -340,11 +349,12 @@ function module:OnEnable()
 
 	EventFrame:SetScript('OnEvent', OnEvent)
 	EventFrame:RegisterEvent('GOSSIP_SHOW')
+	EventFrame:RegisterEvent('GOSSIP_CLOSED')
 	EventFrame:RegisterEvent('QUEST_DETAIL')
 	EventFrame:RegisterEvent('QUEST_GREETING')
 	EventFrame:RegisterEvent('QUEST_PROGRESS')
 	EventFrame:RegisterEvent('QUEST_COMPLETE')
-	if SUI.IsRetail then
+	if HAS_LOOT_EVENT then
 		EventFrame:RegisterEvent('QUEST_LOOT_RECEIVED')
 	end
 	EventFrame:RegisterEvent('MERCHANT_SHOW')
@@ -356,11 +366,12 @@ end
 
 function module:OnDisable()
 	EventFrame:UnregisterEvent('GOSSIP_SHOW')
+	EventFrame:UnregisterEvent('GOSSIP_CLOSED')
 	EventFrame:UnregisterEvent('QUEST_DETAIL')
 	EventFrame:UnregisterEvent('QUEST_GREETING')
 	EventFrame:UnregisterEvent('QUEST_PROGRESS')
 	EventFrame:UnregisterEvent('QUEST_COMPLETE')
-	if SUI.IsRetail then
+	if HAS_LOOT_EVENT then
 		EventFrame:UnregisterEvent('QUEST_LOOT_RECEIVED')
 	end
 	EventFrame:UnregisterEvent('MERCHANT_SHOW')

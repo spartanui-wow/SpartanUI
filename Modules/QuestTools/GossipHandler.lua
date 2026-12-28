@@ -37,8 +37,16 @@ function module:IsBodyguardGossip()
 	return false
 end
 
+-- Dialog options already picked in this conversation, so two menus that lead back to each other
+-- cannot keep us going in circles
+local pickedOptions = {}
+
 function module:InitializeGossipHandler()
 	-- Nothing special needed, just ensure module functions are available
+end
+
+function module:HandleGossipClosed()
+	wipe(pickedOptions)
 end
 
 function module:HandleGossipShow()
@@ -81,23 +89,24 @@ function module:HandleGossipShow()
 		local isBlacklisted = module.Blacklist.isBlacklisted(gossip.name)
 		module.debug('Is Blacklisted: ' .. tostring(isBlacklisted))
 
-		-- Check if gossip is a quest
-		local isQuest = string.match(gossip.name, 'Quest') and true or false
+		-- Check if gossip is a quest: the game marks these with a flag and only adds the
+		-- "(Quest)" label when it draws them
+		local questFlag = Enum.GossipOptionRecFlags and Enum.GossipOptionRecFlags.QuestLabelPrepend
+		local isQuest = (questFlag and gossip.flags and bit.band(gossip.flags, questFlag) ~= 0) or string.match(gossip.name, 'Quest') ~= nil
 		module.debug('Is a Quest: ' .. tostring(isQuest))
 
 		-- Check the final condition
-		local Allow = not isBlacklisted or (isWhitelisted or isQuest)
+		local Allow = not isBlacklisted or isWhitelisted
 		module.debug('Final Condition: ' .. tostring(Allow))
 		module.debug('---End Option Info---')
 
-		if (gossip.status == 0) and Allow then
+		if (gossip.status == 0) and Allow and (isWhitelisted or not pickedOptions[gossip.name]) then
 			-- If we are in safemode and gossip option not flagged as 'QUEST' then exit
 			if DB.AutoGossipSafeMode and (not isWhitelisted and not isQuest) then
 				module.debug(string.format('Safe mode active - not selecting gossip option "%s"', gossip.name))
 				return
 			end
-			module.TempBlackList[gossip.name] = true
-			module.debug(gossip.name .. '---BLACKLISTED')
+			pickedOptions[gossip.name] = true
 			C_GossipInfo.SelectOption(gossip.gossipOptionID)
 
 			if DB.ChatText then
@@ -125,7 +134,7 @@ function module:VarArgForActiveQuests(...)
 		if quest.isComplete and (not module.Blacklist.isBlacklisted(quest.title)) then
 			local questInfo = module.Lquests[quest.title]
 			module.debug('selecting.. ' .. quest.title)
-			if questInfo then
+			if questInfo and questInfo.amount then
 				if module:GetItemAmount(questInfo.currency, questInfo.item) >= questInfo.amount then
 					C_GossipInfo.SelectActiveQuest(quest.questID)
 				end
@@ -175,34 +184,31 @@ function module:HandleQuestGreeting()
 	module.debug(numActiveQuests)
 	module.debug(numAvailableQuests)
 
+	-- This window works with positions in its two lists, unlike the gossip window's quest IDs.
+	-- Opening a quest replaces the window, and it comes back for the next one.
 	for i = 1, numActiveQuests do
-		local isComplete = select(2, GetActiveTitle(i))
+		local title, isComplete = GetActiveTitle(i)
 		module.debug('Option ' .. i .. ' isComplete: ' .. tostring(isComplete))
-		if isComplete then
-			C_GossipInfo.SelectActiveQuest(i)
-			if SelectActiveQuest then
-				module.debug('Selecting Active Quest ' .. i)
-				---@diagnostic disable-next-line: redundant-parameter
-				SelectActiveQuest(i)
-			end
+		if isComplete and not (title and module.Blacklist.isBlacklisted(title)) then
+			module.debug('Selecting Active Quest ' .. i)
+			SelectActiveQuest(i)
+			return
 		end
 	end
 
-	for i = 1, numAvailableQuests do
-		if SUI.IsRetail then
-			local isTrivial, frequency, isRepeatable, _, questID = GetAvailableQuestInfo(i - numActiveQuests)
+	if not DB.AutoGossip or not DB.AcceptGeneralQuests then
+		return
+	end
 
-			local trivialORAllowed = (not isTrivial) or DB.trivial
-			local isDaily = (frequency == LE_QUEST_FREQUENCY_DAILY or frequency == LE_QUEST_FREQUENCY_WEEKLY)
-			local isRepeatableORAllowed = (not isRepeatable or not isDaily) or DB.AcceptRepeatable
-			if (trivialORAllowed and isRepeatableORAllowed) and (not module.Blacklist.isBlacklisted(questID)) and questID ~= 0 then
-				module.debug('selecting ' .. i .. ' questId ' .. questID)
-				---@diagnostic disable-next-line: redundant-parameter
-				C_GossipInfo.SelectAvailableQuest(i)
-			end
-		else
-			---@diagnostic disable-next-line: redundant-parameter
-			C_GossipInfo.SelectAvailableQuest(i)
+	for i = 1, numAvailableQuests do
+		-- Classic clients return no quest ID here
+		local isTrivial, _, isRepeatable, _, questID = GetAvailableQuestInfo(i)
+		local title = GetAvailableTitle(i)
+		local blacklisted = (title and module.Blacklist.isBlacklisted(title)) or (questID and module.Blacklist.isBlacklisted(questID))
+		if (not isTrivial or DB.trivial) and (not isRepeatable or DB.AcceptRepeatable) and not blacklisted and questID ~= 0 then
+			module.debug('Selecting Available Quest ' .. i)
+			SelectAvailableQuest(i)
+			return
 		end
 	end
 end
