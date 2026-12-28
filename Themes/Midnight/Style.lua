@@ -907,7 +907,7 @@ local sharedBarPositions = {
 	--
 	['BT4BarStanceBar'] = 'TOP,SpartanUI,TOP,-301,0',
 	['BT4BarPetBar'] = 'TOP,SpartanUI,TOP,-558,0',
-	['MultiCastActionBarFrame'] = 'TOP,SpartanUI,TOP,-558,0',
+	['MultiCastActionBarFrame'] = 'TOP,SpartanUI,TOP,-280,0',
 	--
 	['BT4BarMicroMenu'] = 'TOP,SpartanUI,TOP,324,0',
 	['BT4BarBagBar'] = 'TOP,SpartanUI,TOP,595,0',
@@ -1116,6 +1116,7 @@ function module:SlidingTrays()
 	local BarSystem = SUI.Handlers.BarSystem
 	BarSystem:PositionBar('BT4BarPetBar', 'TOPLEFT', 'SlidingTray_left', 'TOPLEFT', 50, -2)
 	BarSystem:PositionBar('BT4BarStanceBar', 'TOPRIGHT', 'SlidingTray_left', 'TOPRIGHT', -50, -2)
+	BarSystem:PositionBar('MultiCastActionBarFrame', 'TOPRIGHT', 'SlidingTray_left', 'TOPRIGHT', -20, -2)
 	BarSystem:PositionBar('BT4BarMicroMenu', 'TOPLEFT', 'SlidingTray_right', 'TOPLEFT', 50, -2)
 	BarSystem:PositionBar('BT4BarBagBar', 'TOPRIGHT', 'SlidingTray_right', 'TOPRIGHT', -100, -2)
 end

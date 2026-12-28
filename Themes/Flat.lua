@@ -207,7 +207,7 @@ function Flat.BarLayout(rowY)
 		['BT4Bar6'] = 'BOTTOMRIGHT,SUI_BottomAnchor,BOTTOM,-240,' .. (y + 40),
 		['BT4BarPetBar'] = 'BOTTOMLEFT,SUI_BottomAnchor,BOTTOM,-225,' .. (y + 122),
 		['BT4BarStanceBar'] = 'BOTTOMRIGHT,SUI_BottomAnchor,BOTTOM,225,' .. (y + 122),
-		['MultiCastActionBarFrame'] = 'BOTTOMLEFT,SUI_BottomAnchor,BOTTOM,-225,' .. (y + 122),
+		['MultiCastActionBarFrame'] = 'BOTTOMRIGHT,SUI_BottomAnchor,BOTTOM,225,' .. (y + 122),
 		['BT4BarExtraActionBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,0,' .. (y + 170),
 		['BT4BarZoneAbilityBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,0,' .. (y + 170),
 		['BT4BarMicroMenu'] = 'BOTTOMRIGHT,UIParent,BOTTOMRIGHT,-6,6',

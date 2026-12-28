@@ -49,6 +49,17 @@ function module:SetColor()
 	end
 end
 
+---The left popup is covered until the mouse is over it. Shamans need their totem bar in combat, so
+---the cover stays off while that bar sits in the popup.
+---@return boolean
+local function TotemBarInPopup()
+	if not HasMultiCastActionBar or not HasMultiCastActionBar() then
+		return false
+	end
+	local bar = SUI.Handlers.BarSystem:GetBarFrame('MultiCastActionBarFrame')
+	return bar ~= nil and bar:IsShown() and not (bar.isMoved and bar.isMoved())
+end
+
 function module:SetupVehicleUI()
 	if SUI:GetArtworkSetting('VehicleUI') then
 		RegisterStateDriver(SUI_Art_Classic, 'visibility', '[petbattle][overridebar][vehicleui] hide; show')
@@ -199,7 +210,7 @@ local function CreateArtwork()
 					return frame and frame.IsMouseOver and frame:IsMouseOver()
 				end
 				if abSettings.popup1 and abSettings.popup1.enable and abSettings.popup1.anim then
-					if not IsMouseOver(plate.mask1) and not IsMouseOver(plate.POP1) then
+					if not IsMouseOver(plate.mask1) and not IsMouseOver(plate.POP1) and not TotemBarInPopup() then
 						plate.mask1:Show()
 					else
 						plate.mask1:Hide()
@@ -291,7 +302,7 @@ function module:ApplyPopupSettings()
 		plate.mask1:SetAlpha(p1.alpha / 100)
 		if p1.enable then
 			plate.POP1:Show()
-			if p1.anim then
+			if p1.anim and not TotemBarInPopup() then
 				plate.mask1:Show()
 			else
 				plate.mask1:Hide()
@@ -1156,7 +1167,7 @@ function module:OnInitialize()
 						--
 						['BT4BarStanceBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-240,138',
 						['BT4BarPetBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-570,165',
-						['MultiCastActionBarFrame'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-570,165',
+						['MultiCastActionBarFrame'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-280,163',
 						--
 						['BT4BarMicroMenu'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,282,138',
 						['BT4BarBagBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,628,168',
@@ -1176,7 +1187,7 @@ function module:OnInitialize()
 					--
 					['BT4BarStanceBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-240,138',
 					['BT4BarPetBar'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-570,165',
-					['MultiCastActionBarFrame'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-570,165',
+					['MultiCastActionBarFrame'] = 'BOTTOM,SUI_BottomAnchor,BOTTOM,-280,163',
 					--
 					['BT4BarMicroMenu'] = SUI.IsTBC and 'BOTTOM,SUI_BottomAnchor,BOTTOM,304,159' or 'BOTTOM,SUI_BottomAnchor,BOTTOM,304,144',
 					['BT4BarBagBar'] = SUI.IsMOP and 'BOTTOM,SUI_BottomAnchor,BOTTOM,660,163' or 'BOTTOM,SUI_BottomAnchor,BOTTOM,620,163',
