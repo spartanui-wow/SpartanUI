@@ -67,8 +67,8 @@ local Secret = P.Secret
 --     hidden answers were involved.
 --   RAID_TARGET_UPDATE -> RAID_TARGET_UPDATE to bound plates.
 --   GROUP_ROSTER_UPDATE, PLAYER_ROLES_ASSIGNED, UNIT_PET (the player's pet only), PLAYER_SPECIALIZATION_CHANGED,
---     ACTIVE_TALENT_GROUP_CHANGED, PLAYER_LEVEL_UP, PLAYER_UPDATE_RESTING: context re-read on the
---     next frame (coalesced); TANKS_CHANGED when the other tanks changed, CONTEXT_CHANGED when
+--     ACTIVE_TALENT_GROUP_CHANGED, PLAYER_LEVEL_UP, PLAYER_UPDATE_RESTING, UPDATE_SHAPESHIFT_FORM
+--     (tank stances and forms): context re-read on the next frame (coalesced); TANKS_CHANGED when the other tanks changed, CONTEXT_CHANGED when
 --     anything else in P.Context changed.
 --   PLAYER_ENTERING_WORLD, ZONE_CHANGED_NEW_AREA, CHALLENGE_MODE_START/COMPLETED/RESET, combat
 --     edges: P.Context now (place incl. delves and housing, combat, challenge mode), place
@@ -2093,6 +2093,7 @@ EVENTS.PLAYER_SPECIALIZATION_CHANGED = QueueContextEvent
 EVENTS.ACTIVE_TALENT_GROUP_CHANGED = QueueContextEvent
 EVENTS.PLAYER_LEVEL_UP = QueueContextEvent
 EVENTS.PLAYER_UPDATE_RESTING = QueueContextEvent
+EVENTS.UPDATE_SHAPESHIFT_FORM = QueueContextEvent
 function EVENTS.UNIT_PET(_, unit)
 	-- Fires for every group member's pet; only the player's pet changes the context (pet tank)
 	-- or the interrupt (pet spells)

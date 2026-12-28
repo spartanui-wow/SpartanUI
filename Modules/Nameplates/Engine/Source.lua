@@ -800,17 +800,26 @@ local function RelatedToQuest(self)
 	return nil
 end
 
+---True where tooltips are not read for quests: inside instances and whenever identity is secret
+---(S13). There the game's own yes or no is all there is.
+---@param self Plates.LiveSource
+---@return boolean
+local function NoQuestTooltip(self)
+	return P.Context.place ~= 'world' or Secret.ShouldUnitIdentityBeSecret(self.unit)
+end
+
 ---Quest objective: questBoss, or an unfinished objective line of the player's own in the unit
----tooltip (C_TooltipInfo on Retail and Forever, the hidden tooltip on the Classic family). Tooltip
----reads are skipped inside instances, whenever identity is secret (S13), and for units the game
----says are not part of any active quest.
+---tooltip (C_TooltipInfo on Retail and Forever, the hidden tooltip on the Classic family). Where
+---tooltips are not read, and for units the game says are not part of any active quest, the
+---game's own answer stands (nil on clients that have none). It counts a finished objective until
+---the quest is handed in, which is why the tooltip decides in the open world.
 ---@return boolean|nil
 function Live:QuestPlain()
 	if Plain(self.Call(Fn(UnitIsPlayer), self.unit)) then
 		return false
 	end
-	if P.Context.place ~= 'world' or Secret.ShouldUnitIdentityBeSecret(self.unit) then
-		return nil
+	if NoQuestTooltip(self) then
+		return RelatedToQuest(self)
 	end
 	if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then
 		return ScanQuest(self)
@@ -837,8 +846,9 @@ function Source.ClearQuestCache()
 end
 
 function Live:QuestCachedPlain()
-	if P.Context.place ~= 'world' or Secret.ShouldUnitIdentityBeSecret(self.unit) then
-		return nil
+	-- Nothing worth keeping there: one call answers it
+	if NoQuestTooltip(self) then
+		return self:QuestPlain()
 	end
 	local guid = Plain(self.Call(Fn(UnitGUID), self.unit))
 	if type(guid) ~= 'string' then
@@ -1823,6 +1833,35 @@ end
 -- Player and group reads (not tied to a plate)
 ----------------------------------------------------------------------------------------------------
 
+-- Forms that are for tanking: warrior Defensive Stance, druid Bear Form and Dire Bear Form
+local TANK_FORMS = { [18] = true, [5] = true, [8] = true }
+-- Buffs that are for tanking: paladin Righteous Fury, death knight Frost Presence
+local TANK_BUFFS = { 25780, 48263 }
+
+---Whether the player is set up to tank. Only asked where no spec and no group role says so: on
+---clients without specs most groups never set roles, and a tank would get the damage colors.
+---@return boolean
+local function LooksLikeTank()
+	if Plain(Fn(UnitHasEffectivelyTankAura)('player')) == true then
+		return true
+	end
+	if Plain(Fn(GetPartyAssignment)('MAINTANK', 'player')) == true then
+		return true
+	end
+	if TANK_FORMS[Plain(Fn(GetShapeshiftFormID)()) or 0] then
+		return true
+	end
+	if C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID then
+		for i = 1, #TANK_BUFFS do
+			local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, TANK_BUFFS[i])
+			if ok and type(aura) == 'table' then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function SpecRole()
 	local getSpec = (C_SpecializationInfo and C_SpecializationInfo.GetSpecialization) or GetSpecialization
 	local getRole = (C_SpecializationInfo and C_SpecializationInfo.GetSpecializationRole) or GetSpecializationRole
@@ -1841,7 +1880,7 @@ local function SpecRole()
 			return role
 		end
 	end
-	return nil
+	return LooksLikeTank() and 'TANK' or nil
 end
 
 local foundTanks = {}

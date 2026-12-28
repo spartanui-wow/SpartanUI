@@ -236,6 +236,70 @@ describe('engine: group tanks', function()
 	end)
 end)
 
+describe('engine: tanking without a role', function()
+	local hadSpec, hadForm = _G.C_SpecializationInfo, rawget(_G, 'GetShapeshiftFormID')
+
+	local function Role(form, assigned)
+		-- Clients without specs, and groups that never set roles
+		rawset(_G, 'C_SpecializationInfo', nil)
+		local realSpec, realRole = rawget(_G, 'GetSpecialization'), rawget(_G, 'UnitGroupRolesAssigned')
+		rawset(_G, 'GetSpecialization', nil)
+		rawset(_G, 'UnitGroupRolesAssigned', function()
+			return assigned or 'NONE'
+		end)
+		rawset(_G, 'GetShapeshiftFormID', function()
+			return form
+		end)
+		local ctx = P.Source.ReadPlayerContext({}, 'auto')
+		rawset(_G, 'C_SpecializationInfo', hadSpec)
+		rawset(_G, 'GetSpecialization', realSpec)
+		rawset(_G, 'UnitGroupRolesAssigned', realRole)
+		rawset(_G, 'GetShapeshiftFormID', hadForm)
+		return ctx.role
+	end
+
+	it('takes a tank stance or form as tanking', function()
+		assert.equal(Role(18), 'tank')
+		assert.equal(Role(5), 'tank')
+		assert.equal(Role(8), 'tank')
+		assert.equal(Role(17), 'damage')
+		assert.equal(Role(nil), 'damage')
+	end)
+
+	it('lets a role the group set win over the stance', function()
+		assert.equal(Role(18, 'HEALER'), 'healer')
+		assert.equal(Role(18, 'DAMAGER'), 'damage')
+	end)
+end)
+
+describe('engine: quest marks inside instances', function()
+	it("uses the game's own answer where tooltips are not read", function()
+		if not (C_QuestLog and C_QuestLog.UnitIsRelatedToActiveQuest) then
+			skip('this client cannot say')
+		end
+		local real = C_QuestLog.UnitIsRelatedToActiveQuest
+		local realTooltip = C_TooltipInfo.GetUnit
+		C_TooltipInfo.GetUnit = function()
+			error('read a tooltip inside an instance')
+		end
+		M.SetToken('nameplate9', M.AddUnit({ canAttack = true }))
+		local src = P.Source.NewLive('nameplate9')
+		local place = P.Context.place
+		P.Context.place = 'dungeon'
+		for _, answer in ipairs({ true, false }) do
+			C_QuestLog.UnitIsRelatedToActiveQuest = function()
+				return answer
+			end
+			assert.equal(src:QuestPlain(), answer)
+			assert.equal(src:QuestCachedPlain(), answer)
+		end
+		P.Context.place = place
+		C_QuestLog.UnitIsRelatedToActiveQuest = real
+		C_TooltipInfo.GetUnit = realTooltip
+		M.SetToken('nameplate9', nil)
+	end)
+end)
+
 describe('engine: quest tooltips', function()
 	it('skips tooltip tables the game will not let it read', function()
 		if not (C_TooltipInfo and C_TooltipInfo.GetUnit) then
