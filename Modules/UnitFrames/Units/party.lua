@@ -52,6 +52,7 @@ end
 
 local function GroupBuilder(holder)
 	local settings = UF.CurrentSettings.party
+	local groupBy, sortMethod = UF.Unit:HeaderSort(settings)
 	local growthMap = UF.Options.GrowthDirectionMap[settings.growthDirection] or UF.Options.GrowthDirectionMap['DOWN_RIGHT']
 
 	if UF.IsModernOUF then
@@ -72,11 +73,11 @@ local function GroupBuilder(holder)
 			'yOffset',
 			settings.yOffset,
 			'groupBy',
-			settings.mode,
+			groupBy,
 			'groupingOrder',
 			groupingOrder(),
 			'sortMethod',
-			(settings.sortMethod or 'INDEX'):lower(),
+			sortMethod,
 			'sortDir',
 			settings.sortDir or 'ASC',
 			'point',
@@ -115,11 +116,11 @@ local function GroupBuilder(holder)
 			'yOffset',
 			settings.yOffset,
 			'groupBy',
-			settings.mode,
+			groupBy,
 			'groupingOrder',
 			groupingOrder(),
 			'sortMethod',
-			(settings.sortMethod or 'INDEX'):lower(),
+			sortMethod,
 			'sortDir',
 			settings.sortDir or 'ASC',
 			'point',
@@ -173,10 +174,11 @@ local function Update(frame)
 		frame.header:SetAttribute('maxColumns', settings.maxColumns)
 		frame.header:SetAttribute('unitsPerColumn', settings.unitsPerColumn)
 		frame.header:SetAttribute('columnSpacing', settings.columnSpacing)
-		frame.header:SetAttribute('groupBy', settings.mode)
+		local groupBy, sortMethod = UF.Unit:HeaderSort(settings)
 		frame.header:SetAttribute('groupingOrder', groupingOrder())
+		frame.header:SetAttribute('groupBy', groupBy)
 		frame.header:SetAttribute('showPlayer', settings.showPlayer)
-		frame.header:SetAttribute('sortMethod', (settings.sortMethod or 'INDEX'):lower())
+		frame.header:SetAttribute('sortMethod', sortMethod)
 		frame.header:SetAttribute('sortDir', settings.sortDir or 'ASC')
 		frame.header:SetAttribute('point', growthMap.point)
 		frame.header:SetAttribute('columnAnchorPoint', growthMap.columnAnchorPoint)
@@ -195,12 +197,11 @@ local function Options(OptionSet)
 		set = function(info, val)
 			UF.CurrentSettings.party.mode = val
 			UF.DB.UserSettings[UF:GetPresetForFrame('party')]['party'].mode = val
-			local order = 'TANK,HEALER,DAMAGER,NONE'
-			if val == 'GROUP' then
-				order = '1,2,3,4,5,6,7,8'
-			end
-			UF.Unit:Get('party').header:SetAttribute('groupBy', val)
-			UF.Unit:Get('party').header:SetAttribute('groupingOrder', order)
+			local groupBy, sortMethod = UF.Unit:HeaderSort(UF.CurrentSettings.party)
+			local header = UF.Unit:Get('party').header
+			header:SetAttribute('groupingOrder', groupingOrder())
+			header:SetAttribute('groupBy', groupBy)
+			header:SetAttribute('sortMethod', sortMethod)
 		end,
 	}
 end

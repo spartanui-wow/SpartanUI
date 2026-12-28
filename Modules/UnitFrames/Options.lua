@@ -1610,12 +1610,14 @@ function Options:AddGroupLayout(frameName, OptionSet)
 					UF.DB.UserSettings[UF:GetPresetForFrame(frameName)][frameName].sortMethod = val
 					local holder = UF.Unit:Get(frameName)
 					if holder then
+						local perGroup = holder.headers and UF.CurrentSettings[frameName].withinGroupSort
+						local _, sortMethod = UF.Unit:HeaderSort(UF.CurrentSettings[frameName], perGroup or nil)
 						if holder.headers then
 							for _, header in ipairs(holder.headers) do
-								header:SetAttribute('sortMethod', val:lower())
+								header:SetAttribute('sortMethod', sortMethod)
 							end
 						elseif holder.header then
-							holder.header:SetAttribute('sortMethod', val:lower())
+							holder.header:SetAttribute('sortMethod', sortMethod)
 						end
 					end
 				end,

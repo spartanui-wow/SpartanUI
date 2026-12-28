@@ -99,6 +99,20 @@ function Unit:Update(frame)
 	end
 end
 
+---How the game's group header should sort a group. It compares its sort words exactly, in
+---capitals, and can only group by group, class or role: sorting by name means no grouping.
+---@param settings table
+---@param groupBy? string Used instead of the group's own sort order
+---@return string|nil groupBy
+---@return string sortMethod
+function Unit:HeaderSort(settings, groupBy)
+	groupBy = groupBy or settings.mode
+	if groupBy == 'NAME' then
+		return nil, 'NAME'
+	end
+	return groupBy, (settings.sortMethod or 'INDEX'):upper()
+end
+
 -- Which way a frame's edge points from the previous one, per anchor point
 local STEP = { TOP = { 0, -1 }, BOTTOM = { 0, 1 }, LEFT = { 1, 0 }, RIGHT = { -1, 0 } }
 
