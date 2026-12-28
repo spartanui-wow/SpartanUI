@@ -110,24 +110,22 @@ end
 -- Whispers hidden from the main chat never become the game's "last whisper", so the normal
 -- Reply key would answer whoever last reached the main chat. While Messenger holds whispers,
 -- the keys bound to Reply are pointed at Messenger's own reply instead. Override bindings are
--- temporary: the player's saved key bindings are never changed.
+-- temporary: the player's saved key bindings are never changed. While the game blocks addon chat,
+-- new whispers go to the main chat and Messenger cannot send, so the game gets its key back.
 
 local bindingOwner = CreateFrame('Frame')
 local appliedKeys = ''
-local pendingKeys = false
 
 ---@return boolean
 local function WantReplyKey()
 	local route = M.settings and M.settings.routes.WHISPER
-	return M.enabled and M.settings.replyKey and M.host and M.host.replyBinding ~= nil and route and route.capture and route.hide or false
+	return not U.IsRestricted() and M.enabled and M.settings.replyKey and M.host and M.host.replyBinding ~= nil and route and route.capture and route.hide or false
 end
 
 function I:ApplyReplyKey()
 	if InCombatLockdown() then
-		pendingKeys = true
 		return
 	end
-	pendingKeys = false
 	local keys = {}
 	if WantReplyKey() then
 		for _, key in ipairs({ GetBindingKey('REPLY') }) do
@@ -325,12 +323,14 @@ function I:Enable()
 		M:Fire('KEYS_CHANGED')
 	end)
 	M:RegisterEvent('PLAYER_REGEN_ENABLED', 'Integration', function()
-		if pendingKeys then
-			I:ApplyReplyKey()
-		end
+		I:ApplyReplyKey()
 		if pendingDefaultKey then
 			I:ApplyDefaultKey()
 		end
+	end)
+	-- Not every client has this event; the end of combat is the other moment a restriction can lift
+	M:RegisterEvent('ADDON_RESTRICTION_STATE_CHANGED', 'Integration', function()
+		I:ApplyReplyKey()
 	end)
 	if not self.listening then
 		self.listening = true
@@ -369,5 +369,6 @@ end
 function I:Disable()
 	M:UnregisterEvent('UPDATE_BINDINGS', 'Integration')
 	M:UnregisterEvent('PLAYER_REGEN_ENABLED', 'Integration')
+	M:UnregisterEvent('ADDON_RESTRICTION_STATE_CHANGED', 'Integration')
 	I:ApplyReplyKey()
 end
