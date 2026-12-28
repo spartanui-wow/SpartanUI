@@ -5,3 +5,10 @@ Examples/
 
 .github/scripts/.env
 /openspec/
+
+# AI context files: kept on disk, not in the repository
+.context/
+AGENTS.md
+CLAUDE.md
+PRODUCT.md
+DESIGN-BRIEF.md
