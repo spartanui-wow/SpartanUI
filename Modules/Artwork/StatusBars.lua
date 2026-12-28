@@ -215,12 +215,49 @@ function module:RegisterStyle(style, settings)
 	StyleSetting.skinsettings[style] = settings
 end
 
+---Experience waiting in the quest log.
+---@return number total All quests
+---@return number ready Quests that can be handed in now
+local function GetQuestLogXP()
+	local total, ready = 0, 0
+	if C_QuestLog and C_QuestLog.GetInfo and C_QuestLog.GetNumQuestLogEntries then
+		for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+			local info = C_QuestLog.GetInfo(i)
+			if info and info.questID and not info.isHeader and not info.isHidden then
+				local xp = GetQuestLogRewardXP(info.questID) or 0
+				total = total + xp
+				if C_QuestLog.IsComplete(info.questID) then
+					ready = ready + xp
+				end
+			end
+		end
+	elseif GetNumQuestLogEntries and SelectQuestLogEntry then
+		-- Older clients only answer for the selected quest
+		local selected = GetQuestLogSelection()
+		for i = 1, GetNumQuestLogEntries() do
+			local _, _, _, isHeader, _, isComplete, _, questID = GetQuestLogTitle(i)
+			if not isHeader then
+				SelectQuestLogEntry(i)
+				local xp = GetQuestLogRewardXP(questID) or 0
+				total = total + xp
+				if isComplete == 1 then
+					ready = ready + xp
+				end
+			end
+		end
+		if selected and selected > 0 then
+			SelectQuestLogEntry(selected)
+		end
+	end
+	return total, ready
+end
+
 function module:GetExperienceTooltipText()
 	local currentXP = UnitXP('player')
 	local maxXP = UnitXPMax('player')
 	local restedXP = GetXPExhaustion() or 0
 	local level = UnitLevel('player')
-	local questLogXP = GetQuestLogRewardXP()
+	local questLogXP, readyXP = GetQuestLogXP()
 
 	GameTooltip:AddDoubleLine(L['Experience'], string.format('(Level %d)', level))
 	GameTooltip:AddDoubleLine(L['Remaining:'], string.format('%s (%.2f%%)', SUI.Font:FormatNumber(maxXP - currentXP), ((maxXP - currentXP) / maxXP) * 100), 1, 1, 1)
@@ -230,10 +267,13 @@ function module:GetExperienceTooltipText()
 		GameTooltip:AddDoubleLine(L['XP'], string.format('%s / %s (%.2f%%)', SUI.Font:FormatNumber(currentXP), SUI.Font:FormatNumber(maxXP), (currentXP / maxXP) * 100), 1, 1, 1)
 	end
 	if questLogXP > 0 then
-		GameTooltip:AddDoubleLine(L['Quest Log XP:'], string.format('Quest Log XP: %s (%.2f%%)', SUI.Font:FormatNumber(questLogXP), (questLogXP / maxXP) * 100), 1, 1, 1)
+		GameTooltip:AddDoubleLine(L['Quest Log XP:'], string.format('%s (%.2f%%)', SUI.Font:FormatNumber(questLogXP), (questLogXP / maxXP) * 100), 1, 1, 1)
+	end
+	if readyXP > 0 then
+		GameTooltip:AddDoubleLine(L['Ready to hand in:'], string.format('%s (%.2f%%)', SUI.Font:FormatNumber(readyXP), (readyXP / maxXP) * 100), 1, 1, 1)
 	end
 	if restedXP > 0 then
-		GameTooltip:AddDoubleLine(L['Rested:'], string.format('Rested: +%s (%.2f%%)', SUI.Font:FormatNumber(restedXP), (restedXP / maxXP) * 100), 1, 1, 1)
+		GameTooltip:AddDoubleLine(L['Rested:'], string.format('+%s (%.2f%%)', SUI.Font:FormatNumber(restedXP), (restedXP / maxXP) * 100), 1, 1, 1)
 	end
 end
 
@@ -1703,27 +1743,20 @@ function module:BuildOptions_Retail()
 					end
 
 					if value then
-						-- Track a house - find the highest level house
-						if C_Housing.GetPlayerHouses then
-							local houses = C_Housing.GetPlayerHouses()
-							if houses and #houses > 0 then
-								-- Find the house with the highest level
-								local bestHouse = houses[1]
-								local bestLevel = (C_Housing.GetHouseLevel and C_Housing.GetHouseLevel(bestHouse.houseGUID)) or 0
-
-								for i = 2, #houses do
-									local level = (C_Housing.GetHouseLevel and C_Housing.GetHouseLevel(houses[i].houseGUID)) or 0
-									if level > bestLevel then
-										bestHouse = houses[i]
-										bestLevel = level
-									end
-								end
-
-								if C_Housing.SetTrackedHouseGuid then
-									C_Housing.SetTrackedHouseGuid(bestHouse.houseGUID)
+						-- The game answers with an event that lists the player's houses
+						self:RegisterEvent('PLAYER_HOUSE_LIST_UPDATED', function(_, houses)
+							self:UnregisterEvent('PLAYER_HOUSE_LIST_UPDATED')
+							for _, house in ipairs(houses or {}) do
+								if house.houseGUID then
+									C_Housing.SetTrackedHouseGuid(house.houseGUID)
+									self:UpdateBars()
+									LibStub('AceConfigRegistry-3.0'):NotifyChange('SpartanUI')
+									return
 								end
 							end
-						end
+							SUI:Print(L['You do not own a house yet.'])
+						end)
+						C_Housing.GetPlayerOwnedHouses()
 					else
 						-- Untrack the house
 						if C_Housing.SetTrackedHouseGuid then
