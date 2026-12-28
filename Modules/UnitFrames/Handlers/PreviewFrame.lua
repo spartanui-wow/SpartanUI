@@ -212,11 +212,6 @@ local function ApplyMockData(preview)
 			preview.Health:SetStatusBarColor(classColor.r, classColor.g, classColor.b)
 		end
 
-		-- Hide cutaway ghost bar
-		if preview.Health.tempLoss then
-			preview.Health.tempLoss:Hide()
-		end
-
 		-- Hide all heal prediction / absorb sub-bars (oUF manages these on real frames)
 		HideHealthPredictionBars(preview)
 	end

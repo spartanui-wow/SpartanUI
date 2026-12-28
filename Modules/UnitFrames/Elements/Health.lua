@@ -117,6 +117,107 @@ local function UpdateTagged(self, _, unit)
 	end
 end
 
+local LOSS_BARS = 3
+
+---Lost health: faint bars that keep showing the health from before each hit while they fade. A frame
+---from the end of the health to the end of the bar cuts them off, so only what was lost shows, and
+---nobody has to compare the amounts (the game may hide them).
+---@param element table
+---@return table[]
+local function CreateLossBars(element)
+	local clip = CreateFrame('Frame', nil, element)
+	clip:SetClipsChildren(true)
+	clip:SetFrameLevel(element:GetFrameLevel() + 1)
+	element.lossClip = clip
+
+	element.lossBars = {}
+	for i = 1, LOSS_BARS do
+		local bar = CreateFrame('StatusBar', nil, clip)
+		bar:SetAllPoints(element)
+		bar:Hide()
+		local fade = bar:CreateAnimationGroup()
+		local alpha = fade:CreateAnimation('Alpha')
+		alpha:SetFromAlpha(1)
+		alpha:SetToAlpha(0)
+		alpha:SetSmoothing('OUT')
+		fade:SetScript('OnFinished', function()
+			bar:Hide()
+		end)
+		bar.fade, bar.fadeAlpha = fade, alpha
+		element.lossBars[i] = bar
+	end
+	return element.lossBars
+end
+
+---@param element table
+---@param DB table
+local function UpdateLossBars(element, DB)
+	local cutaway = DB.cutaway
+	if not (cutaway and cutaway.enabled) then
+		for _, bar in ipairs(element.lossBars or {}) do
+			bar.fade:Stop()
+			bar:Hide()
+		end
+		return
+	end
+	local texture = UF:FindStatusBarTexture(DB.texture)
+	for _, bar in ipairs(element.lossBars or CreateLossBars(element)) do
+		bar:SetStatusBarTexture(texture)
+		bar:SetStatusBarColor(unpack(cutaway.color or { 0.5, 0, 0, 0.5 }))
+		bar:SetOrientation(element:GetOrientation())
+		bar:SetReverseFill(DB.reverseFill or false)
+		bar.fadeAlpha:SetDuration(cutaway.duration or 0.75)
+	end
+
+	local clip, fill = element.lossClip, element:GetStatusBarTexture()
+	local vertical, reverse = element:GetOrientation() == 'VERTICAL', DB.reverseFill
+	clip:ClearAllPoints()
+	if vertical and not reverse then
+		clip:SetPoint('BOTTOMLEFT', fill, 'TOPLEFT')
+		clip:SetPoint('TOPRIGHT', element, 'TOPRIGHT')
+	elseif vertical then
+		clip:SetPoint('TOPLEFT', fill, 'BOTTOMLEFT')
+		clip:SetPoint('BOTTOMRIGHT', element, 'BOTTOMRIGHT')
+	elseif reverse then
+		clip:SetPoint('TOPLEFT', element, 'TOPLEFT')
+		clip:SetPoint('BOTTOMRIGHT', fill, 'BOTTOMLEFT')
+	else
+		clip:SetPoint('TOPLEFT', fill, 'TOPRIGHT')
+		clip:SetPoint('BOTTOMRIGHT', element, 'BOTTOMRIGHT')
+	end
+end
+
+---@param element table
+---@param cur number May be secret
+---@param max number May be secret
+local function PostUpdateLoss(element, _, cur, max)
+	local bars = element.lossBars
+	local cutaway = element.DB and element.DB.cutaway
+	if not (bars and cutaway and cutaway.enabled) then
+		return
+	end
+	local previous = element.previousHealth
+	element.previousHealth = cur
+	if type(previous) == 'nil' then
+		for _, bar in ipairs(bars) do
+			bar.fade:Stop()
+			bar:Hide()
+		end
+		return
+	end
+	local canAccess = BlizzAPI.canaccessvalue
+	if canAccess(cur) and canAccess(previous) and canAccess(max) and previous - cur <= max * 0.01 then
+		return
+	end
+	element.lossIndex = (element.lossIndex or 0) % LOSS_BARS + 1
+	local bar = bars[element.lossIndex]
+	bar:SetMinMaxValues(0, max)
+	bar:SetValue(previous)
+	bar.fade:Stop()
+	bar:Show()
+	bar.fade:Play()
+end
+
 ---@param frame table
 ---@param DB table
 local function Build(frame, DB)
@@ -162,79 +263,10 @@ local function Build(frame, DB)
 
 	frame.Health = health
 
-	-- Cutaway Health: Ghost bar showing recently lost health
-	local tempLoss = CreateFrame('StatusBar', nil, frame.Health)
-	tempLoss:SetFrameLevel((DB.FrameLevel or 4) + 1) -- Above health bar
-	tempLoss:SetStatusBarTexture(UF:FindStatusBarTexture(DB.texture))
-	tempLoss:SetPoint('TOP', frame.Health, 'TOP')
-	tempLoss:SetPoint('BOTTOM', frame.Health, 'BOTTOM')
-	tempLoss:SetPoint('LEFT', frame.Health:GetStatusBarTexture(), 'LEFT')
-	tempLoss:SetPoint('RIGHT', frame.Health:GetStatusBarTexture(), 'RIGHT')
-
-	-- Color: dark red ghost
-	tempLoss:SetStatusBarColor(0.5, 0, 0, 0.5)
-	tempLoss:SetAlpha(0) -- Start invisible
-	tempLoss:Hide()
-
-	-- Create fade animation
-	local fadeGroup = tempLoss:CreateAnimationGroup()
-	local fadeAnim = fadeGroup:CreateAnimation('Alpha')
-	fadeAnim:SetFromAlpha(0.5)
-	fadeAnim:SetToAlpha(0)
-	fadeAnim:SetDuration(0.75) -- 750ms fade
-	fadeAnim:SetSmoothing('OUT')
-	fadeGroup:SetScript('OnFinished', function()
-		tempLoss:Hide()
-		tempLoss:SetAlpha(0)
-	end)
-
-	tempLoss.fadeGroup = fadeGroup
-	frame.Health.tempLoss = tempLoss
-
-	-- PostUpdate callback for cutaway health effect
-	frame.Health.PostUpdate = function(element, unit, cur, max)
-		local DB = element.DB
-		if not DB or not DB.cutaway or not DB.cutaway.enabled then
-			return
-		end
-
-		local tempLoss = element.tempLoss
-		if not tempLoss then
-			return
-		end
-
-		-- Track previous health
-		local prev = element.previousHealth or cur
-		element.previousHealth = cur
-
-		-- Check if health decreased (damage taken)
-		-- Guard against secret values from WoW 12.0 combat restriction predicates
-		local canAccess = SUI.BlizzAPI.canaccessvalue
-		if canAccess(cur) and canAccess(prev) and canAccess(max) and cur < prev and max > 0 then
-			local damage = prev - cur
-
-			-- Only show for significant damage (more than 1% of max health)
-			if damage > (max * 0.01) then
-				-- Stop any existing animation
-				if tempLoss.fadeGroup:IsPlaying() then
-					tempLoss.fadeGroup:Stop()
-				end
-
-				-- Set the ghost bar to show the lost health
-				tempLoss:SetMinMaxValues(0, max)
-				tempLoss:SetValue(prev) -- Show where health was before damage
-
-				-- Apply custom color if configured
-				if DB.cutaway.color then
-					tempLoss:SetStatusBarColor(unpack(DB.cutaway.color))
-				end
-
-				-- Show and start fade animation
-				tempLoss:Show()
-				tempLoss:SetAlpha(0.5) -- Reset alpha
-				tempLoss.fadeGroup:Play()
-			end
-		end
+	frame.Health.PostUpdate = PostUpdateLoss
+	-- A full update can mean another unit, whose health is no loss of this one's
+	frame.PreUpdate = function(self)
+		self.Health.previousHealth = nil
 	end
 
 	frame.Health.frequentUpdates = true
@@ -496,6 +528,7 @@ local function Update(frame, settings)
 
 	element:SetStatusBarTexture(UF:FindStatusBarTexture(DB.texture))
 	element.bg:SetTexture(UF:FindStatusBarTexture(DB.texture))
+	UpdateLossBars(element, DB)
 
 	-- Set background color (class color or custom color)
 	if DB.bg.useClassColor then
