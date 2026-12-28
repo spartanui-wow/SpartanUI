@@ -144,6 +144,17 @@ local function ReadCalculatorSecret(calc)
 	local healthSecret = calc:GetCurrentHealth()
 	local absorbSecret, clampedSecret = calc:GetDamageAbsorbs()
 	local healAbsorbSecret = calc:GetHealAbsorbs()
+	-- Where bars refuse the clamped amounts (12.2.0) they still take the totals: the clip frame cuts
+	-- a shield that is longer than the bar
+	if not Secret.Usable('GetDamageAbsorbs', absorbSecret) then
+		absorbSecret = calc:GetTotalDamageAbsorbs()
+	end
+	if not Secret.Usable('GetDamageAbsorbs clamped', clampedSecret) then
+		clampedSecret = nil
+	end
+	if not Secret.Usable('GetHealAbsorbs', healAbsorbSecret) then
+		healAbsorbSecret = calc:GetTotalHealAbsorbs()
+	end
 	return maxSecret, healthSecret, absorbSecret, clampedSecret, healAbsorbSecret
 end
 
@@ -260,22 +271,22 @@ local function AlphaCurve(color, threshold)
 	if cached and cached.threshold == threshold then
 		return cached.curve
 	end
-	if not (C_CurveUtil and C_CurveUtil.CreateCurve) then
+	local curve, AddPoint = Secret.CreateAlphaCurve()
+	if not curve then
 		return nil
 	end
-	local curve = C_CurveUtil.CreateCurve()
 	if curve.SetType and Enum and Enum.LuaCurveType then
 		curve:SetType(Enum.LuaCurveType.Step)
 	end
-	curve:AddPoint(0, color[4] or 1)
-	curve:AddPoint(threshold, 0)
-	curve:AddPoint(1, 0)
+	AddPoint(0, color[4] or 1)
+	AddPoint(threshold, 0)
+	AddPoint(1, 0)
 	alphaCurves[color] = { threshold = threshold, curve = curve }
 	return curve
 end
 
 local function DrawAlphaSecret(texture, src, color, curve)
-	local alphaSecret = src:HealthPercentSecret(curve)
+	local alphaSecret = src:HealthAlphaSecret(curve)
 	if type(alphaSecret) == 'nil' then
 		return false
 	end

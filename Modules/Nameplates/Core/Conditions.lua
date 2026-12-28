@@ -766,9 +766,6 @@ local lowCurves = {}
 ---@param negate? boolean
 ---@return table|nil curve
 function Conditions.LowHealthCurve(args, alphaOn, negate)
-	if not (C_CurveUtil and C_CurveUtil.CreateCurve) then
-		return nil
-	end
 	alphaOn = alphaOn or 1
 	local threshold = Conditions.LowHealthThreshold(args)
 	local key = string.format('%.3f|%.3f|%s', threshold, alphaOn, negate and 'n' or 'y')
@@ -778,13 +775,17 @@ function Conditions.LowHealthCurve(args, alphaOn, negate)
 		if negate then
 			low, high = 0, alphaOn
 		end
-		curve = C_CurveUtil.CreateCurve()
+		local AddPoint
+		curve, AddPoint = P.Secret.CreateAlphaCurve()
+		if not curve then
+			return nil
+		end
 		if curve.SetType and Enum and Enum.LuaCurveType and Enum.LuaCurveType.Step then
 			curve:SetType(Enum.LuaCurveType.Step)
 		end
-		curve:AddPoint(0, low)
-		curve:AddPoint(threshold, high)
-		curve:AddPoint(1, high)
+		AddPoint(0, low)
+		AddPoint(threshold, high)
+		AddPoint(1, high)
 		lowCurves[key] = curve
 	end
 	return curve

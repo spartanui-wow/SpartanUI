@@ -945,10 +945,10 @@ local curveScratch = {}
 local function DrawCurve(texture, src, rule, leaf)
 	local c = rule.color or rule.markColor or { 1, 1, 1, 1 }
 	local curve = Conditions.LowHealthCurve(leaf.args, c[4] or 1, leaf.negate == true)
-	if not curve or not src.HealthPercentSecret then
+	if not curve or not src.HealthAlphaSecret then
 		return false
 	end
-	local alphaSecret = src:HealthPercentSecret(curve)
+	local alphaSecret = src:HealthAlphaSecret(curve)
 	if type(alphaSecret) == 'nil' then
 		return false
 	end

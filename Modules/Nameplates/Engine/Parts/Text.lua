@@ -132,18 +132,15 @@ local fullWarned = false
 ---@param alpha number
 ---@return table|nil curve
 local function FullHealthCurve(alpha)
-	if not (C_CurveUtil and C_CurveUtil.CreateCurve) then
-		return nil
-	end
 	local key = string.format('%.3f', alpha)
 	local curve = fullCurves[key]
 	if curve == nil then
 		curve = false
-		local ok, made = pcall(C_CurveUtil.CreateCurve)
+		local ok, made, AddPoint = pcall(P.Secret.CreateAlphaCurve)
 		if ok and made then
-			made:AddPoint(0, alpha)
-			made:AddPoint(0.9999, alpha)
-			made:AddPoint(1, 0)
+			AddPoint(0, alpha)
+			AddPoint(0.9999, alpha)
+			AddPoint(1, 0)
 			curve = made
 		end
 		fullCurves[key] = curve
@@ -169,7 +166,7 @@ local function HideAtFull(widget, src)
 	local r, g, b, a = Unpack(widget.spec.color or WHITE)
 	local curve = FullHealthCurve(a)
 	if curve then
-		local alphaSecret = src:HealthPercentSecret(curve)
+		local alphaSecret = src:HealthAlphaSecret(curve)
 		if type(alphaSecret) ~= 'nil' then
 			text:SetTextColor(r, g, b, alphaSecret)
 			return true

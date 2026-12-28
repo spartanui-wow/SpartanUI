@@ -30,8 +30,7 @@ local Secret = P.Secret
 --   * src:ThreatStatusPlain() hidden -> no threat glow or size on that plate, logged once (the
 --     color rows do the same).
 --   * a tank's (or the pet's) "is tanking" hidden while your own status is readable -> the glow
---     color and alpha are folded per channel with P.Secret.ChooseValue (C_CurveUtil
---     .EvaluateColorValueFromBoolean), so "another tank holds it" still shows without Lua ever
+--     color and alpha are folded with P.Colors:FoldTankSecret, so "another tank holds it" still shows without Lua ever
 --     reading the answer. Size stays put while the answer is hidden (it would have to read it).
 -- Events: UNIT_THREAT_LIST_UPDATE, UNIT_THREAT_SITUATION_UPDATE; messages CONTEXT_CHANGED (role,
 -- place), TANKS_CHANGED, FACTS_POLLED (can attack).
@@ -249,20 +248,11 @@ local function FoldHidden(widget, src, state, glows, palette, hidden, petHidden)
 		rSecret, gSecret, bSecret, aSecret = off[1], off[2], off[3], 0
 	end
 	if petHidden then
-		local color = palette.pet
-		local heldSecret = src:IsTankingSecret('pet')
-		rSecret = Secret.ChooseValue(heldSecret, color[1], rSecret)
-		gSecret = Secret.ChooseValue(heldSecret, color[2], gSecret)
-		bSecret = Secret.ChooseValue(heldSecret, color[3], bSecret)
-		aSecret = Secret.ChooseValue(heldSecret, color[4] or 1, aSecret)
+		rSecret, gSecret, bSecret, aSecret = P.Colors:FoldTankSecret(src, 'pet', palette.pet, rSecret, gSecret, bSecret, aSecret)
 	end
 	local color = palette.offTank
 	for i = 1, #hidden do
-		local heldSecret = src:IsTankingSecret(hidden[i])
-		rSecret = Secret.ChooseValue(heldSecret, color[1], rSecret)
-		gSecret = Secret.ChooseValue(heldSecret, color[2], gSecret)
-		bSecret = Secret.ChooseValue(heldSecret, color[3], bSecret)
-		aSecret = Secret.ChooseValue(heldSecret, color[4] or 1, aSecret)
+		rSecret, gSecret, bSecret, aSecret = P.Colors:FoldTankSecret(src, hidden[i], color, rSecret, gSecret, bSecret, aSecret)
 	end
 	P.GlowLib.SetColorSecret(widget.glow, rSecret, gSecret, bSecret, aSecret)
 	P.GlowLib.Show(widget.glow)

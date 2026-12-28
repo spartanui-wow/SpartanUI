@@ -113,6 +113,10 @@ local function Src(answers)
 		end
 		return Hidden(v == true)
 	end
+	function src:TankingColorSecret()
+		-- Only asked where IsTankingSecret has no answer: not on the threat list
+		return nil
+	end
 	return src
 end
 

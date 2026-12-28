@@ -200,7 +200,25 @@ function Live:HealthPercentSecret(curve)
 	if not UnitHealthPercent then
 		return nil
 	end
+	if curve and P.Caps:Get('secretCaps') then
+		-- The call's own answer is a number and never a color there; the curve gives the color
+		local percentSecret = self.Call(UnitHealthPercent, self.unit, true)
+		if type(percentSecret) == 'nil' then
+			return nil
+		end
+		return curve:Evaluate(percentSecret)
+	end
 	return self.Call(UnitHealthPercent, self.unit, true, curve or (CurveConstants and CurveConstants.ScaleTo100))
+end
+
+---An alpha from a Secret.CreateAlphaCurve curve. The result may be secret; only for alpha sinks.
+---@param curve table
+function Live:HealthAlphaSecret(curve)
+	local answerSecret = self:HealthPercentSecret(curve)
+	if P.Caps:Get('secretCaps') then
+		return Secret.ColorAlpha(answerSecret, nil)
+	end
+	return answerSecret
 end
 
 ---Fill a heal prediction calculator (CreateUnitHealPredictionCalculator). Returns false when the
@@ -359,9 +377,30 @@ local function ReadTanking(self, tank)
 	return cached.raw
 end
 
----Whether another unit is tanking this one, for secret-safe sinks.
+---A yes-or-no answer for sinks, or nil where the game lets no widget show it (Secret.Usable).
+local function AnswerSecret(source, answerSecret)
+	if Secret.Usable(source, answerSecret) then
+		return answerSecret
+	end
+	return nil
+end
+
+---Whether another unit is tanking this one, for secret-safe sinks. nil where no widget may show
+---the answer: TankingColorSecret then still gives a color.
 function Live:IsTankingSecret(tank)
-	return ReadTanking(self, tank)
+	return AnswerSecret('UnitDetailedThreatSituation', ReadTanking(self, tank))
+end
+
+---A color from a step curve over a tank's threat percent on this unit, which is 100 while they
+---hold it (Colors:FoldTankSecret). nil when the unit is not on their threat list.
+---@param tank string
+---@param curve table
+function Live:TankingColorSecret(tank, curve)
+	local _, _, scaledSecret = self.Call(Fn(UnitDetailedThreatSituation), tank, self.unit)
+	if type(scaledSecret) == 'nil' then
+		return nil
+	end
+	return curve:Evaluate(scaledSecret)
 end
 
 ---@param tank string
@@ -535,7 +574,7 @@ function Live:AimedAtMeSecret()
 	if not PlayerIsSpellTarget then
 		return false
 	end
-	return self.Call(PlayerIsSpellTarget, self.unit)
+	return AnswerSecret('PlayerIsSpellTarget', self.Call(PlayerIsSpellTarget, self.unit))
 end
 
 ---@return boolean|nil
@@ -544,7 +583,10 @@ function Live:AimedAtMePlain()
 	if not self:CastKind() then
 		return false, true
 	end
-	return Plain(self:AimedAtMeSecret())
+	if not PlayerIsSpellTarget then
+		return false, true
+	end
+	return Plain(self.Call(PlayerIsSpellTarget, self.unit))
 end
 
 function Live:SpellTargetNameSecret()
@@ -582,7 +624,7 @@ function Live:ForcesSecret()
 end
 
 function Live:InCombatSecret()
-	return self.Call(Fn(UnitAffectingCombat), self.unit)
+	return AnswerSecret('UnitAffectingCombat', self.Call(Fn(UnitAffectingCombat), self.unit))
 end
 
 ---@return boolean|nil
@@ -957,7 +999,7 @@ function Live:IsUnitSecret(token)
 	if not Secret.CanCompareUnitTokens(self.unit, token) then
 		return nil
 	end
-	return Guarded(Fn(UnitIsUnit), self.unit, token)
+	return AnswerSecret('UnitIsUnit', Guarded(Fn(UnitIsUnit), self.unit, token))
 end
 
 function Live:PowerSecret(powerType)
@@ -1504,6 +1546,14 @@ function Sample:HealthPercentSecret(curve)
 	return fraction * 100
 end
 
+function Sample:HealthAlphaSecret(curve)
+	local answerSecret = self:HealthPercentSecret(curve)
+	if type(answerSecret) == 'table' then
+		return Secret.ColorAlpha(answerSecret, nil)
+	end
+	return answerSecret
+end
+
 function Sample:FillHealPrediction()
 	return false
 end
@@ -1571,6 +1621,11 @@ end
 
 function Sample:IsTankingSecret(tank)
 	return tank ~= 'pet' and self.sample.tankedByOther == true
+end
+
+function Sample:TankingColorSecret(tank, curve)
+	local tanking = self:IsTankingPlain(tank)
+	return curve:Evaluate(tanking and 100 or 0)
 end
 
 function Sample:IsTankingPlain(tank)

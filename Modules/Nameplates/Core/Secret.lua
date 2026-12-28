@@ -8,10 +8,14 @@ local P = ns.Plates
 -- Rules every file follows (the token lint checks them):
 --   * A value returned by a Source method ending in `Secret` may only be passed straight to an
 --     approved sink, or kept in a local whose name ends in `Secret` that is only used as a sink
---     argument. Approved sinks are listed in Secret.SINKS and in .context/nameplates.md.
+--     argument. Approved sinks are listed in Secret.SINKS and in .context/nameplates-engine.md.
 --   * The only allowed presence test on a secret is `type(x) == 'nil'` (or `~=`).
 --   * To use a value in Lua logic, call the matching `Plain` method instead: it returns
 --     `value, true` when readable and `nil, false` when the game hides it.
+--   * From 12.2.0 on a secret also carries what it may be used for, and a sink refuses any other
+--     (Caps 'secretCaps'). A Source method whose call gives a yes or no without a use answers nil
+--     there (Secret.Usable), which every sink helper takes as "no". A health percent becomes a
+--     color or an alpha only through a color curve (Live:HealthPercentSecret, HealthAlphaSecret).
 -- On the Classic family nothing is secret, so the same code just sees plain values.
 
 ---@class Plates.Secret
@@ -52,7 +56,10 @@ Secret.SINKS = {
 	'P.Secret.CanAccess',
 	'P.Secret.CanIndex',
 	'P.Secret.IsSecret',
+	'P.Secret.Usable',
 	'P.Secret.ColorChannels',
+	'P.Secret.ColorAlpha',
+	'P.Colors:FoldTankSecret',
 	'P.Colors:Apply',
 	'P.Conditions:FoldSecret',
 	'P.Conditions:FoldColorSecret',
@@ -116,6 +123,17 @@ function Secret.ColorChannels(colorSecret, r, g, b)
 	return colorSecret.r, colorSecret.g, colorSecret.b
 end
 
+---The alpha of a color table the game made, or the fallback (see ColorChannels).
+---@param colorSecret any ColorMixin, maybe secret or forbidden
+---@param a any Fallback alpha
+---@return any aSecret
+function Secret.ColorAlpha(colorSecret, a)
+	if not Secret.CanIndex(colorSecret) then
+		return a
+	end
+	return colorSecret.a
+end
+
 ---Readable value or nil, plus whether it was readable. The building block of every Plain method.
 ---@param value any
 ---@return any value
@@ -125,6 +143,61 @@ function Secret.Plain(value)
 		return nil, false
 	end
 	return value, true
+end
+
+local usable = {}
+local prober
+
+---Whether a value may drive a widget: a yes or no its alpha, a number the length of a bar. Plain
+---values always may; a secret one is tried once per session and source on a hidden widget, so a
+---source the game opens up later works again.
+---@param source string The call the value came from
+---@param answerSecret any boolean, number or nil, possibly secret
+---@return boolean
+function Secret.Usable(source, answerSecret)
+	if not P.Caps:Get('secretCaps') or not Secret.IsSecret(answerSecret) then
+		return true
+	end
+	local ok = usable[source]
+	if ok == nil then
+		if not prober then
+			prober = CreateFrame('StatusBar')
+			prober:Hide()
+		end
+		if type(answerSecret) == 'number' then
+			ok = pcall(prober.SetValue, prober, answerSecret)
+		else
+			ok = pcall(prober.SetAlphaFromBoolean, prober, answerSecret, 1, 0)
+		end
+		usable[source] = ok
+		if not ok then
+			P.log.info(('The game does not let addons show the answer of %s'):format(source))
+		end
+	end
+	return ok
+end
+
+---A curve from health (0 to 1) to an alpha, for Source:HealthAlphaSecret. An alpha asks for a
+---secret color from 12.2.0 on, so there the curve holds colors and only their alpha is used.
+---@return table|nil curve
+---@return fun(x: number, alpha: number)|nil AddPoint
+function Secret.CreateAlphaCurve()
+	if not C_CurveUtil then
+		return nil
+	end
+	if P.Caps:Get('secretCaps') then
+		local curve = C_CurveUtil.CreateColorCurve()
+		return curve, function(x, alpha)
+			curve:AddPoint(x, CreateColor(1, 1, 1, alpha))
+		end
+	end
+	if not C_CurveUtil.CreateCurve then
+		return nil
+	end
+	local curve = C_CurveUtil.CreateCurve()
+	return curve, function(x, alpha)
+		curve:AddPoint(x, alpha)
+	end
 end
 
 ---@return boolean

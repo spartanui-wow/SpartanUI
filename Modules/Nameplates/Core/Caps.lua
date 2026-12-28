@@ -233,6 +233,9 @@ end, 'Ping template exists (an empty stub on the Classic family)')
 Caps:AddProbe('tooltipData', function()
 	return Has(C_TooltipInfo, 'GetUnit')
 end, 'C_TooltipInfo.GetUnit (Retail and Forever)')
+Caps:AddProbe('secretCaps', function()
+	return hasallsecretcaps ~= nil
+end, 'Secret values carry what they may be used for (12.2.0); widgets refuse the others')
 Caps:AddProbe('profiler', function()
 	return C_AddOnProfiler ~= nil
 end, 'C_AddOnProfiler for timing')

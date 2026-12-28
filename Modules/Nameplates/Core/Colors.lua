@@ -601,6 +601,66 @@ Colors:RegisterKind({
 	end,
 })
 
+-- Step curves from a base color to a tank color over threat percent, by packed color pair
+local tankCurves, tankCurveCount = {}, 0
+local MAX_TANK_CURVES = 32
+
+local function Pack(r, g, b, a)
+	return ((math.floor(r * 127 + 0.5) * 128 + math.floor(g * 127 + 0.5)) * 128 + math.floor(b * 127 + 0.5)) * 128 + math.floor(a * 127 + 0.5)
+end
+
+local function TankCurve(r, g, b, a, color)
+	local base, over = Pack(r, g, b, a), Pack(color[1], color[2], color[3], color[4] or 1)
+	local row = tankCurves[base]
+	local curve = row and row[over]
+	if curve then
+		return curve
+	end
+	-- A color picker being dragged makes a pair per step: start over then
+	if tankCurveCount >= MAX_TANK_CURVES then
+		P.util.Wipe(tankCurves)
+		tankCurveCount, row = 0, nil
+	end
+	if not row then
+		row = {}
+		tankCurves[base] = row
+	end
+	curve = C_CurveUtil.CreateColorCurve()
+	curve:SetType(Enum.LuaCurveType.Step)
+	curve:AddPoint(0, CreateColor(r, g, b, a))
+	curve:AddPoint(100, CreateColor(color[1], color[2], color[3], color[4] or 1))
+	row[over], tankCurveCount = curve, tankCurveCount + 1
+	return curve
+end
+
+---Fold "this tank holds the unit" into a color, for tanks whose answer is hidden. Where no widget
+---may show that answer (12.2.0) their threat percent gives it, through a curve. A curve cannot
+---start from a hidden color, so there only the first hidden tank counts.
+---@param src Plates.Source
+---@param tank string
+---@param color number[] The color while they hold it
+---@return any rSecret
+---@return any gSecret
+---@return any bSecret
+---@return any aSecret
+function Colors:FoldTankSecret(src, tank, color, rSecret, gSecret, bSecret, aSecret)
+	local Secret = P.Secret
+	local tankingSecret = src:IsTankingSecret(tank)
+	if type(tankingSecret) ~= 'nil' then
+		return Secret.ChooseValue(tankingSecret, color[1], rSecret),
+			Secret.ChooseValue(tankingSecret, color[2], gSecret),
+			Secret.ChooseValue(tankingSecret, color[3], bSecret),
+			Secret.ChooseValue(tankingSecret, color[4] or 1, aSecret)
+	end
+	local r, g, b, a = Secret.Plain(rSecret), Secret.Plain(gSecret), Secret.Plain(bSecret), Secret.Plain(aSecret)
+	if not P.Caps:Get('secretCaps') or not (r and g and b and a) then
+		return rSecret, gSecret, bSecret, aSecret
+	end
+	local colorSecret = src:TankingColorSecret(tank, TankCurve(r, g, b, a, color))
+	rSecret, gSecret, bSecret = Secret.ColorChannels(colorSecret, r, g, b)
+	return rSecret, gSecret, bSecret, Secret.ColorAlpha(colorSecret, a)
+end
+
 local function TankRow(id, label, sentence, Tanks)
 	Colors:RegisterKind({
 		id = id,
@@ -645,15 +705,11 @@ local function TankRow(id, label, sentence, Tanks)
 			local src = env.src
 			local color = row.colors[id == 'petTank' and 'pet' or 'offTank']
 			local tanks = Tanks(env.ctx or P.Context)
-			local Secret = P.Secret
 			for i = 1, #tanks do
 				-- A readable answer already settled in Resolve; only hidden ones are folded
 				local _, readable = src:IsTankingPlain(tanks[i])
 				if not readable then
-					local tankingSecret = src:IsTankingSecret(tanks[i])
-					rSecret = Secret.ChooseValue(tankingSecret, color[1], rSecret)
-					gSecret = Secret.ChooseValue(tankingSecret, color[2], gSecret)
-					bSecret = Secret.ChooseValue(tankingSecret, color[3], bSecret)
+					rSecret, gSecret, bSecret = Colors:FoldTankSecret(src, tanks[i], color, rSecret, gSecret, bSecret, 1)
 				end
 			end
 			return rSecret, gSecret, bSecret
