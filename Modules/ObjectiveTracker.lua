@@ -526,9 +526,6 @@ function module:CreateQuestButton()
 
 	questButton:Hide()
 
-	-- Set up secure visibility attribute driver
-	RegisterAttributeDriver(questButton, 'state-visibility', 'hide')
-
 	questButton:RegisterEvent('BAG_UPDATE_DELAYED')
 	questButton:RegisterEvent('BAG_UPDATE_COOLDOWN')
 
@@ -580,7 +577,7 @@ function module:UpdateQuestButton()
 	if itemLink then
 		if itemLink ~= questButton:GetItemLink() then
 			questButton:SetItemLink(itemLink)
-			questButton:SetIcon(C_Item.GetItemIconByID(questButton:GetItemID()))
+			questButton.icon:SetTexture(C_Item.GetItemIconByID(questButton:GetItemID()))
 			questButton:SetAttribute('item', 'item:' .. questButton:GetItemID())
 
 			module:UpdateQuestButtonCount()
@@ -594,6 +591,8 @@ function module:UpdateQuestButton()
 	else
 		questButton:Hide()
 		questButton:SetAttribute('item', nil)
+		-- Forget the item, or the same one coming back into range would not be set up again
+		questButton:Clear()
 	end
 end
 

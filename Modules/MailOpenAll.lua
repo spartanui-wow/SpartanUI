@@ -67,6 +67,12 @@ function module:Enable()
 				TakeInboxMoney(self.mailIndex)
 				self.timeUntilNextRetrieval = 0.6
 			elseif itemCount and itemCount > 0 then
+				local GetFreeSlots = C_Container.CalculateTotalNumberOfFreeBagSlots or CalculateTotalNumberOfFreeBagSlots
+				if GetFreeSlots and module.DB.FreeSpace > 0 and GetFreeSlots() <= module.DB.FreeSpace then
+					self:StopOpening()
+					SUI:Print(L['Stopped opening mail to keep the bag space you asked for.'])
+					return
+				end
 				if not module.DB.Silent then
 					SUI:Print(format('%s: %s', L['Mail'], subject or ''))
 				end

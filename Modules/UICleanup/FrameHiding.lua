@@ -34,6 +34,21 @@ local function RestoreFrame(frameName)
 	end
 end
 
+-- Every toast is its own frame on the screen, so hiding the container that lines them up does
+-- nothing. Each one passes through here as it appears.
+local alertsHooked = false
+local function HookAlerts()
+	if alertsHooked or not AlertFrame or not AlertFrame.AddAlertFrame then
+		return
+	end
+	alertsHooked = true
+	hooksecurefunc(AlertFrame, 'AddAlertFrame', function(_, frame)
+		if frame and module:IsEnabled() and module:GetDB().hideAlerts then
+			frame:Hide()
+		end
+	end)
+end
+
 function module:ApplyFrameHidingSettings()
 	local DB = module:GetDB()
 
@@ -47,10 +62,8 @@ function module:ApplyFrameHidingSettings()
 	end
 
 	-- Alert Frames (achievement toasts, loot toasts, etc.)
-	if DB.hideAlerts and AlertFrame then
-		HideFrame('AlertFrame')
-	else
-		RestoreFrame('AlertFrame')
+	if DB.hideAlerts then
+		HookAlerts()
 	end
 
 	-- Boss Banner
