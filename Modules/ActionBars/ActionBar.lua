@@ -101,6 +101,32 @@ local function BuildClassPaging()
 end
 module.DefaultClassPaging = BuildClassPaging()
 
+-- Forever druids: casting the form you are in drops it for a moment, and the game then reports the
+-- form again but not its bonus bar until the next real change. A rule on the form itself, after the
+-- bonus bar rules, holds the page meanwhile. Only these forms have a page of their own there.
+local FOREVER_FORM_RULES = {
+	[768] = '[form:%d,nostealth] 7;', -- Cat; while prowling its bonus bar decides
+	[5487] = '[form:%d] 9;', -- Bear
+	[9634] = '[form:%d] 9;', -- Dire Bear
+}
+
+---The class's page swaps, with the parts that depend on what the player has learned.
+---@return string|nil
+function module:GetClassPaging()
+	local paging = self.DefaultClassPaging[playerClass]
+	if not (SUI.IsForever and playerClass == 'DRUID') then
+		return paging
+	end
+	for i = 1, GetNumShapeshiftForms() or 0 do
+		local _, _, _, spellID = GetShapeshiftFormInfo(i)
+		local rule = spellID and SUI.BlizzAPI.canaccessvalue(spellID) and FOREVER_FORM_RULES[spellID]
+		if rule then
+			paging = paging .. ' ' .. rule:format(i)
+		end
+	end
+	return paging
+end
+
 -- Vehicle, override, possess and skyriding bars all resolve through the same secure
 -- lookup, so one condition set works on every game version.
 local BASE_PAGING = '[overridebar][possessbar][shapeshift] possess; [bonusbar:5] possess; ' .. (module.HAS_VEHICLES and '[vehicleui] vehicleui; ' or '')
@@ -127,7 +153,7 @@ function module:GetPageDriver(bar)
 			driver = driver .. MANUAL_PAGING
 		end
 		if not hasCustom and db.defaultClassPaging and bar.id == 1 and self.DefaultClassPaging[playerClass] then
-			driver = driver .. self.DefaultClassPaging[playerClass] .. ' '
+			driver = driver .. self:GetClassPaging() .. ' '
 		end
 	end
 	return driver .. bar.id
@@ -262,8 +288,22 @@ end
 function ActionBar:UpdatePaging()
 	UnregisterStateDriver(self, 'page')
 	local driver = module:GetPageDriver(self)
+	self.pageDriver = driver
 	self:SetAttribute('state-page', tostring(self.id))
 	RegisterStateDriver(self, 'page', driver)
+end
+
+if SUI.IsForever and playerClass == 'DRUID' then
+	-- Learning a form changes the numbers of the forms after it
+	local formWatcher = CreateFrame('Frame')
+	formWatcher:RegisterEvent('UPDATE_SHAPESHIFT_FORMS')
+	formWatcher:SetScript('OnEvent', function()
+		for _, bar in module:IterateActionBars() do
+			if bar and bar.id == 1 and module:IsActive() and bar.pageDriver and bar.pageDriver ~= module:GetPageDriver(bar) then
+				bar:Apply()
+			end
+		end
+	end)
 end
 
 ---Resolve the fly-out direction, working out AUTOMATIC from where the bar sits on screen.
