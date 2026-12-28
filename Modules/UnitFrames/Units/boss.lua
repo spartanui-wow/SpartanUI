@@ -30,6 +30,11 @@ local function GroupBuilder(holder)
 		frame:SetID(i)
 		holder.frames[i] = frame
 	end
+	-- Patch 12.2.0 has a second set of boss frames, which the unit frame library does not hide yet
+	if BossFrameContainer and BossFrameContainer.SetRolesets then
+		BossFrameContainer:UnregisterAllEvents()
+		BossFrameContainer:SetRolesets('alwaysBlocked')
+	end
 	UF.Unit:LayoutGroupFrames('boss')
 end
 
