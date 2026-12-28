@@ -19,6 +19,29 @@ local function IsSpellInSpellBookCompat(spellID)
 	return false
 end
 
+local WATCHED_DEFAULTS = { onlyIfCastable = true, anyUnit = true, onlyShowMissing = true, point = 'CENTER', xOffset = 0, yOffset = 0, displayInCombat = false }
+
+-- A spell the player adds shows while it is up, whoever cast it
+local ADDED_SPELL = { enabled = true, onlyIfCastable = false, anyUnit = true, onlyShowMissing = false, point = 'CENTER', xOffset = 0, yOffset = 0, displayInCombat = true }
+
+---Fill in the settings each watched spell leaves out.
+---@param watched table|nil
+---@return table<integer, SUI.UF.Unit.Settings.AuraWatch.Watched>
+local function ResolveWatched(watched)
+	local resolved = {}
+	for spellID, setting in pairs(watched or GetDefaultWatched()) do
+		if type(spellID) == 'number' and type(setting) == 'table' then
+			-- Earlier versions saved an added spell as an empty table
+			local entry = CopyTable(next(setting) == nil and ADDED_SPELL or WATCHED_DEFAULTS)
+			for key, value in pairs(setting) do
+				entry[key] = value
+			end
+			resolved[spellID] = entry
+		end
+	end
+	return resolved
+end
+
 ---@param frame table
 ---@param DB table
 local function Build(frame, DB)
@@ -29,7 +52,8 @@ local function Build(frame, DB)
 	-- Initialize watched table from DB (required by oUF_AuraWatch)
 	-- oUF_AuraWatch Enable function sets element.watched = element.watched or {}
 	-- so we must set it before oUF enables the element
-	element.watched = DB.watched or GetDefaultWatched()
+	element.watched = ResolveWatched(DB.watched)
+	element.sameBuff = UF.AuraWatchSpells and UF.AuraWatchSpells.SameBuff
 	element.size = DB.size or 20
 
 	element.PostUpdateIcon = function(_, unit, button, index, position, duration, expiration, debuffType, isStealable)
@@ -99,7 +123,7 @@ local function Update(frame, data)
 	end
 	element.DB = DB
 	element.size = DB.size or 20
-	element.watched = DB.watched or element.watched or GetDefaultWatched()
+	element.watched = ResolveWatched(DB.watched)
 
 	-- Force oUF to update
 	if element.ForceUpdate then
@@ -210,12 +234,12 @@ local function Options(unitName, OptionSet, DB)
 			end
 		end
 
-		-- Add to settings (uses '**' defaults)
-		ElementSettings.watched[spellId] = {}
+		-- Add to settings
+		ElementSettings.watched[spellId] = CopyTable(ADDED_SPELL)
 		if not UserSetting.watched then
 			UserSetting.watched = {}
 		end
-		UserSetting.watched[spellId] = {}
+		UserSetting.watched[spellId] = CopyTable(ADDED_SPELL)
 
 		-- Update UI
 		buildSpellList()

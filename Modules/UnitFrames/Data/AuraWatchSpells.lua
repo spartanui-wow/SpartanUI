@@ -31,6 +31,13 @@ AuraWatchSpells.RaidBuffs = {
 	[389684] = { name = 'Close to Heart', class = 'MONK' },
 }
 
+-- Classic clients: other spells that give the same raid buff, listed by one rank each
+AuraWatchSpells.SameBuff = {
+	[1126] = { 21849 }, -- Gift of the Wild
+	[1459] = { 23028, 61024 }, -- Arcane Brilliance, Dalaran Intellect
+	[21562] = { 1243 }, -- Power Word: Fortitude and Prayer of Fortitude
+}
+
 -- Important defensive cooldowns that healers want to track
 AuraWatchSpells.Defensives = {
 	-- Paladin

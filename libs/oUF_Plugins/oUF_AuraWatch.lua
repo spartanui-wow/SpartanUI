@@ -59,7 +59,7 @@ local function customFilter(element, _, button, AuraData)
 	button.onlyShowMissing = setting.onlyShowMissing
 	button.anyUnit = setting.anyUnit
 
-	if setting.enabled and ((not setting.anyUnit and button.isPlayer) or (setting.anyUnit and button.castByPlayer)) then
+	if setting.enabled and (setting.anyUnit or button.isPlayer) then
 		return not setting.onlyShowMissing
 	end
 
@@ -153,6 +153,43 @@ local function preOnlyMissing(element)
 	end
 end
 
+-- Every name a watched buff can carry: its own (shared by all its ranks) and, from the element,
+-- the buffs that count as the same thing, such as the version cast on a whole group
+local buffNames = {}
+local function getBuffNames(element, spellID)
+	local names = buffNames[spellID]
+	if not names then
+		names = {}
+		local function add(id)
+			local info = C_Spell.GetSpellInfo(id)
+			if info and info.name then
+				names[info.name] = true
+			end
+		end
+		add(spellID)
+		for _, id in ipairs(element.sameBuff and element.sameBuff[spellID] or {}) do
+			add(id)
+		end
+		-- Spell data can arrive late; try again next time instead of remembering nothing
+		if next(names) then
+			buffNames[spellID] = names
+		end
+	end
+	return names
+end
+
+local function markPresent(element, AuraData)
+	missing[AuraData.spellId] = nil
+	-- Classic clients give every rank its own spell ID
+	if not isRetail and AuraData.name and SUI.BlizzAPI.canaccessvalue(AuraData.name) then
+		for spellID in pairs(missing) do
+			if getBuffNames(element, spellID)[AuraData.name] then
+				missing[spellID] = nil
+			end
+		end
+	end
+end
+
 local function postOnlyMissing(element, unit, offset)
 	local visible = 0
 	for spellID, setting in pairs(missing) do
@@ -235,12 +272,10 @@ local function updateIcon(element, unit, index, offset, filter, isDebuff, visibl
 	local show = (element.CustomFilter or customFilter)(element, unit, button, AuraData)
 
 	local setting = element.watched[AuraData.spellId]
-	if setting and setting.onlyShowMissing then
-		missing[AuraData.spellId] = nil
-	end
+	markPresent(element, AuraData)
 
 	if show then
-		handleElements(element, unit, button, setting, AuraData.icon, AuraData.charges or 1, AuraData.duration, AuraData.expirationTime, isDebuff, AuraData.isStealable, AuraData.timeMod)
+		handleElements(element, unit, button, setting, AuraData.icon, AuraData.applications or 1, AuraData.duration, AuraData.expirationTime, isDebuff, AuraData.isStealable, AuraData.timeMod)
 
 		if element.PostUpdateIcon then
 			element:PostUpdateIcon(unit, button, index, position, AuraData.duration, AuraData.expirationTime, AuraData.isStealable)
