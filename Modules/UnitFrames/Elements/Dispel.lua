@@ -306,8 +306,14 @@ end
 -- ELEMENT BUILD
 -- ============================================================
 
----@param frame table
+---Which debuffs light up. The game's RAID token means "harmful auras the player can dispel";
+---RAID_PLAYER_DISPELLABLE only means that someone in the raid can.
 ---@param DB table
+---@return string
+local function GetWatcherFilter(DB)
+	return DB.onlyShowDispellable ~= false and 'HARMFUL|RAID' or 'HARMFUL|DISPELLABLE'
+end
+
 ---Attach the engine-driven highlight used on Retail.
 ---
 ---The aura list cannot be read while auras are secret, so instead of searching
@@ -322,7 +328,8 @@ local function AttachRetailWatcher(frame, element, DB)
 		return
 	end
 
-	local filter = hasPlayerDispellableFilter and 'HARMFUL|RAID_PLAYER_DISPELLABLE' or 'HARMFUL|DISPELLABLE'
+	local filter = GetWatcherFilter(DB)
+	element.watcherFilter = filter
 
 	element.watcher = UF.Auras:CreateWatcher(frame, 'Dispel', filter, nil, function(button)
 		-- The button stands in for the matched aura. Artwork is created on it
@@ -814,6 +821,12 @@ local function Update(frame, settings)
 	-- artwork itself; searching the aura list here would both duplicate that
 	-- and throw while auras are secret.
 	if element.watcher then
+		local filter = GetWatcherFilter(DB)
+		local container = element.watcher.container
+		if filter ~= element.watcherFilter and container.SetAuraSlotFilterString and not SUI.BlizzAPI.AreAurasRestricted() then
+			container:SetAuraSlotFilterString(element.watcher.slotKey, filter)
+			element.watcherFilter = filter
+		end
 		return
 	end
 
@@ -1268,8 +1281,7 @@ local function Options(unitName, OptionSet)
 		args = {
 			onlyShowDispellable = {
 				name = L['Only Your Dispels'],
-				desc = SUI.IsRetail and hasPlayerDispellableFilter and L['Only show debuffs you can dispel (uses RAID_PLAYER_DISPELLABLE filter)']
-					or L['Only show debuffs you can dispel based on your class'],
+				desc = L['Only show debuffs you can dispel based on your class'],
 				type = 'toggle',
 				order = 1,
 				get = function()
