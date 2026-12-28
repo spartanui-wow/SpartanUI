@@ -65,6 +65,10 @@ local function MenuTarget(contextData)
 	end
 	local bnID = U.Num(contextData.bnetIDAccount)
 	if bnID then
+		local character = M.Contacts:GetCharacterFriend(bnID)
+		if character then
+			return nil, character
+		end
 		return M.Contacts:GetBNetByID(bnID), nil
 	end
 	local unit = U.Str(contextData.unit)

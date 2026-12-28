@@ -21,6 +21,7 @@ M.Contacts = C
 local friends = {}
 local bnet = {}
 local bnetById = {}
+local characterFriends = {} -- account name in chat -> Battle.net account id, for friends added by character
 local guild = {}
 local guildOnline = 0
 
@@ -71,16 +72,41 @@ local function LinkCharacters(friendIndex, tag)
 	end
 end
 
+---WoW Forever: Battle.net friends added by character name share no BattleTag. The game's own chat
+---whispers them as that character, so they are kept with the character friends.
+---@param info BNetAccountInfo
+---@param full string
+local function AddCharacterFriend(info, full)
+	local game = info.gameAccountInfo
+	local online = game and game.isOnline
+	friends[strlower(full)] = {
+		full = full,
+		status = Status(online, info.isAFK or (game and game.isGameAFK), info.isDND or (game and game.isGameBusy)),
+		level = online and U.Num(game.characterLevel) or nil,
+		class = online and (U.Str(game.classFilename) or U.ClassFromLocalName(game.className)) or nil,
+		zone = online and U.Str(game.areaName) or nil,
+		isFriend = true,
+	}
+	local accountName = U.Str(info.accountName)
+	if accountName then
+		characterFriends[accountName] = U.Num(info.bnetAccountID)
+	end
+end
+
 local function RefreshBNet()
 	wipe(bnet)
 	wipe(bnetById)
+	wipe(characterFriends)
 	if not (BNGetNumFriends and C_BattleNet and C_BattleNet.GetFriendAccountInfo) then
 		return
 	end
 	for i = 1, BNGetNumFriends() or 0 do
 		local info = C_BattleNet.GetFriendAccountInfo(i)
 		local tag = info and U.Str(info.battleTag)
-		if tag then
+		local character = info and C:GetCharacterFriend(info.bnetAccountID)
+		if character then
+			AddCharacterFriend(info, character)
+		elseif tag then
 			local game = info.gameAccountInfo
 			local entry = {
 				id = U.Num(info.bnetAccountID),
@@ -199,6 +225,29 @@ function C:Disable()
 	}) do
 		M:UnregisterEvent(event, 'Contacts')
 	end
+end
+
+---The character the game whispers for a friend added by character name (WoW Forever).
+---@param bnetAccountID any
+---@return string|nil full
+function C:GetCharacterFriend(bnetAccountID)
+	local id = U.Num(bnetAccountID)
+	if not id or not (C_BattleNet and C_BattleNet.GetDefaultTitleWhisperTarget) then
+		return nil
+	end
+	local ok, target = pcall(C_BattleNet.GetDefaultTitleWhisperTarget, id)
+	target = ok and U.Str(target) or nil
+	if not target or target:find('|K', 1, true) then
+		return nil
+	end
+	return U.FullName(target)
+end
+
+---The Battle.net id of such a friend, from the account name shown in chat.
+---@param accountName string
+---@return number|nil
+function C:GetCharacterFriendID(accountName)
+	return characterFriends[accountName]
 end
 
 ---@param bnetAccountID number

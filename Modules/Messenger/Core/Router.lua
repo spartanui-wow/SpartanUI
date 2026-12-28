@@ -71,13 +71,19 @@ end
 ---@param sender any
 ---@param bnID any
 ---@param channelBase any
----@return string|nil key, table|nil bnEntry
+---@return string|nil key
+---@return table|nil bnEntry
+---@return string|nil character The character this Battle.net friend is whispered as
 local function KeyFor(kind, sender, bnID, channelBase)
 	if kind.key == 'WHISPER' then
 		local full = U.FullName(sender)
 		return full and Store.CharKey(full) or nil
 	elseif kind.key == 'BN_WHISPER' then
 		local id = U.Num(bnID)
+		local character = Contacts:GetCharacterFriend(id)
+		if character then
+			return Store.CharKey(character), nil, character
+		end
 		local entry = id and Contacts:GetBNetByID(id)
 		if entry then
 			return Store.BNetKey(entry.tag), entry
@@ -216,12 +222,15 @@ function R:Record(event, text, sender, guid, bnID, flags, channelBase, channelSt
 	if not kind then
 		return
 	end
-	local key, bnEntry = KeyFor(kind, sender, bnID, channelBase)
+	local key, bnEntry, character = KeyFor(kind, sender, bnID, channelBase)
 	if not key or not Wanted(kind, key, U.Str(channelBase)) then
 		return
 	end
 
 	local outgoing = kind.events[event] == true
+	if character then
+		kind, sender = M.KindByKey.WHISPER, character
+	end
 	local msg = { t = stamp or time(), x = text }
 	lineIDs[msg] = U.Num(lineID)
 	if kind.key == 'BN_WHISPER' and not outgoing then
@@ -336,7 +345,7 @@ local function Drain()
 			local kind = M.KindByEvent[item.event]
 			if kind and kind.key == 'BN_WHISPER' then
 				local entry = Contacts:GetBNetByAccountName(sender)
-				bnID = entry and entry.id
+				bnID = entry and entry.id or Contacts:GetCharacterFriendID(sender)
 			end
 			if kind and (kind.key ~= 'BN_WHISPER' or bnID) then
 				R:Record(item.event, text, sender, guid, bnID, item.flags, item.channelBase, item.channelString, item.t, item.lineID)
