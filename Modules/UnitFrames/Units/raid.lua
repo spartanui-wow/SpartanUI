@@ -81,6 +81,8 @@ end
 
 -- Reset a SecureGroupHeader: hide first, then clear attributes to avoid layout errors
 local function ResetHeader(header)
+	-- A visibility rule left in place would show the header again
+	UnregisterAttributeDriver(header, 'state-visibility')
 	header:Hide()
 	if header.groupLabel then
 		header.groupLabel:Hide()
@@ -197,35 +199,47 @@ local function BuildWithinGroupOrder(settings)
 	return 'TANK,HEALER,DAMAGER,NONE'
 end
 
--- Build visibility conditions based on which tiers are enabled.
--- When only raid40 is enabled, it shows for all raid sizes (legacy behavior).
--- When raid10/raid25 are enabled, they claim their size ranges and raid40 adjusts.
+-- Build visibility conditions based on which tiers are enabled. The enabled tiers split every
+-- raid size between them: each one starts where the next smaller enabled tier ends, and the
+-- largest enabled tier takes everything above. A tier that is alone covers all sizes and
+-- follows the "show while in" toggles instead. A condition the player typed always wins.
+---@param tierName string
+---@return string
 function UF:GetRaidTierVisibility(tierName)
-	local raid10Enabled = UF.CurrentSettings.raid10 and UF.CurrentSettings.raid10.enabled
-	local raid25Enabled = UF.CurrentSettings.raid25 and UF.CurrentSettings.raid25.enabled
+	-- rawget: reading a missing key would create an empty table in the player's settings
+	local user = rawget(UF.DB.UserSettings[UF:GetPresetForFrame(tierName)][tierName], 'customVisibility')
+	if type(user) == 'string' and user ~= '' then
+		return user
+	end
 
-	if tierName == 'raid10' then
-		-- Show when in raid AND fewer than 11 members
-		return '[@raid11,exists] hide; [group:raid] show; hide'
-	elseif tierName == 'raid25' then
-		-- Show when 11+ members AND fewer than 26
-		return '[@raid26,exists] hide; [@raid11,exists][group:raid] show; hide'
-	elseif tierName == 'raid40' then
-		if raid10Enabled and raid25Enabled then
-			-- Both smaller tiers active: raid40 only shows for 26+
-			return '[@raid26,exists][group:raid] show; hide'
-		elseif raid25Enabled then
-			-- Only raid25 active: raid40 shows when 26+
-			return '[@raid26,exists][group:raid] show; hide'
-		elseif raid10Enabled then
-			-- Only raid10 active: raid40 shows when 11+
-			return '[@raid11,exists][group:raid] show; hide'
-		else
-			-- No smaller tiers: raid40 covers all sizes (legacy behavior, no customVisibility)
-			return ''
+	local smallerMax, isLargest, reached = nil, true, false
+	for _, tier in ipairs(tierDefs) do
+		if tier.name == tierName then
+			reached = true
+		elseif UF.CurrentSettings[tier.name] and UF.CurrentSettings[tier.name].enabled then
+			if reached then
+				isLargest = false
+			else
+				smallerMax = tier.maxFrames
+			end
 		end
 	end
-	return ''
+	if isLargest and not smallerMax then
+		return ''
+	end
+
+	local condition = ''
+	if not isLargest then
+		for _, tier in ipairs(tierDefs) do
+			if tier.name == tierName then
+				condition = ('[@raid%d,exists] hide; '):format(tier.maxFrames + 1)
+			end
+		end
+	end
+	if smallerMax then
+		return condition .. ('[@raid%d,exists,group:raid] show; hide'):format(smallerMax + 1)
+	end
+	return condition .. '[group:raid] show; hide'
 end
 
 -- Shared element builder for all tiers
@@ -249,23 +263,40 @@ local function Builder(frame)
 	end
 end
 
+---What a header sorts by, in the order the game's group header applies it.
+---@param settings table
+---@param isPerGroupHeader? boolean The header shows a single raid group
+---@return string|nil groupBy
+---@return string|nil groupingOrder
+---@return string sortMethod
+local function ResolveSort(settings, isPerGroupHeader)
+	local groupBy, sortMethod = UF.Unit:HeaderSort(settings, isPerGroupHeader and BuildGroupBy(settings, true) or nil)
+	if settings.raidWideSorting then
+		return nil, nil, sortMethod
+	end
+	return groupBy, isPerGroupHeader and BuildWithinGroupOrder(settings) or BuildGroupingOrder(settings), sortMethod
+end
+
+---@param header table
+---@param settings table
+---@param isPerGroupHeader? boolean
+local function ApplySort(header, settings, isPerGroupHeader)
+	local groupBy, groupOrder, sortMethod = ResolveSort(settings, isPerGroupHeader)
+	-- The header sorts again on every change and errors when it has to group without an order
+	if groupOrder then
+		header:SetAttribute('groupingOrder', groupOrder)
+	end
+	header:SetAttribute('groupBy', groupBy)
+	header:SetAttribute('sortMethod', sortMethod)
+	if not groupOrder then
+		header:SetAttribute('groupingOrder', nil)
+	end
+end
+
 -- Spawn a single header with the given attributes
 -- isPerGroupHeader: true when this header represents one raid group (multi-header mode)
 local function SpawnSingleHeader(holder, tierName, headerName, settings, configFunc, growthMap, groupFilter, isPerGroupHeader)
-	local groupBy = settings.mode
-	local groupOrder = BuildGroupingOrder(settings)
-
-	-- In multi-header mode, each header shows one group, sort within by role/class
-	if isPerGroupHeader then
-		groupBy = BuildGroupBy(settings, true)
-		groupOrder = BuildWithinGroupOrder(settings)
-	end
-
-	-- raidWideSorting: no groupBy, flat sort
-	if settings.raidWideSorting then
-		groupBy = nil
-		groupOrder = nil
-	end
+	local groupBy, groupOrder, sortMethod = ResolveSort(settings, isPerGroupHeader)
 
 	local header
 	if UF.IsModernOUF then
@@ -287,7 +318,7 @@ local function SpawnSingleHeader(holder, tierName, headerName, settings, configF
 			'point',
 			growthMap.point,
 			'sortMethod',
-			(settings.sortMethod or 'INDEX'):lower(),
+			sortMethod,
 			'sortDir',
 			settings.sortDir or 'ASC',
 			'maxColumns',
@@ -336,7 +367,7 @@ local function SpawnSingleHeader(holder, tierName, headerName, settings, configF
 			'point',
 			growthMap.point,
 			'sortMethod',
-			(settings.sortMethod or 'INDEX'):lower(),
+			sortMethod,
 			'sortDir',
 			settings.sortDir or 'ASC',
 			'maxColumns',
@@ -455,27 +486,11 @@ local function ApplyHeaderAttributes(header, settings, configFunc, growthMap, is
 	header:SetAttribute('showPlayer', settings.showPlayer)
 	header:SetAttribute('showSolo', settings.showSolo)
 	header:SetAttribute('showParty', settings.showParty)
-	header:SetAttribute('sortMethod', (settings.sortMethod or 'INDEX'):lower())
 	header:SetAttribute('sortDir', settings.sortDir or 'ASC')
 	header:SetAttribute('point', growthMap.point)
 	header:SetAttribute('columnAnchorPoint', growthMap.columnAnchorPoint)
 
-	if settings.raidWideSorting then
-		header:SetAttribute('groupBy', nil)
-		header:SetAttribute('groupingOrder', nil)
-	elseif isMultiHeader then
-		local groupBy = BuildGroupBy(settings, true)
-		local groupOrder = BuildWithinGroupOrder(settings)
-		if groupBy then
-			header:SetAttribute('groupBy', groupBy)
-		end
-		if groupOrder then
-			header:SetAttribute('groupingOrder', groupOrder)
-		end
-	else
-		header:SetAttribute('groupBy', settings.mode)
-		header:SetAttribute('groupingOrder', BuildGroupingOrder(settings))
-	end
+	ApplySort(header, settings, isMultiHeader)
 end
 
 -- Factory: create Update function for a specific tier
@@ -599,6 +614,15 @@ local function SetRaidSetting(tierName, key, val)
 	UF.DB.UserSettings[UF:GetPresetForFrame(tierName)][tierName][key] = val
 end
 
+local function RefreshRaidSort(tierName)
+	local holder = UF.Unit:Get(tierName)
+	if holder then
+		ForEachHeader(holder, function(header)
+			ApplySort(header, UF.CurrentSettings[tierName], holder.headers ~= nil)
+		end)
+	end
+end
+
 local function RefreshRaidHeaders(tierName)
 	local holder = UF.Unit:Get(tierName)
 	if holder then
@@ -631,17 +655,11 @@ local function CreateOptions(tierName)
 			},
 			set = function(info, val)
 				SetRaidSetting(tierName, 'mode', val)
-				local holder = UF.Unit:Get(tierName)
-				if holder then
-					ForEachHeader(holder, function(header)
-						if val == 'GROUP' and holder.headers then
-							header:SetAttribute('groupBy', BuildGroupBy(UF.CurrentSettings[tierName], true))
-							header:SetAttribute('groupingOrder', BuildWithinGroupOrder(UF.CurrentSettings[tierName]))
-						else
-							header:SetAttribute('groupBy', val)
-							header:SetAttribute('groupingOrder', BuildGroupingOrder(UF.CurrentSettings[tierName]))
-						end
-					end)
+				-- Per-group headers only exist while sorting by group
+				if UF.CurrentSettings[tierName].useGroupHeaders then
+					RefreshRaidHeaders(tierName)
+				else
+					RefreshRaidSort(tierName)
 				end
 			end,
 		}
@@ -681,17 +699,10 @@ local function CreateOptions(tierName)
 			end,
 			set = function(_, val)
 				SetRaidSetting(tierName, 'raidWideSorting', val)
-				local holder = UF.Unit:Get(tierName)
-				if holder then
-					ForEachHeader(holder, function(header)
-						if val then
-							header:SetAttribute('groupBy', nil)
-							header:SetAttribute('groupingOrder', nil)
-						else
-							header:SetAttribute('groupBy', UF.CurrentSettings[tierName].mode)
-							header:SetAttribute('groupingOrder', BuildGroupingOrder(UF.CurrentSettings[tierName]))
-						end
-					end)
+				if UF.CurrentSettings[tierName].useGroupHeaders then
+					RefreshRaidHeaders(tierName)
+				else
+					RefreshRaidSort(tierName)
 				end
 			end,
 		}
@@ -733,13 +744,7 @@ local function CreateOptions(tierName)
 			end,
 			set = function(_, val)
 				SetRaidSetting(tierName, 'withinGroupSort', val)
-				local holder = UF.Unit:Get(tierName)
-				if holder then
-					ForEachHeader(holder, function(header)
-						header:SetAttribute('groupBy', val)
-						header:SetAttribute('groupingOrder', BuildWithinGroupOrder(UF.CurrentSettings[tierName]))
-					end)
-				end
+				RefreshRaidSort(tierName)
 			end,
 		}
 

@@ -523,7 +523,7 @@ function UF:SpawnFrames()
 							local customVisibility = UF.CurrentSettings[frameName].customVisibility
 							if customVisibility and customVisibility ~= '' and UF.CurrentSettings[frameName].enabled then
 								for _, headerElem in ipairs(currentHeaders) do
-									RegisterStateDriver(headerElem, 'state-visibility', customVisibility)
+									RegisterAttributeDriver(headerElem, 'state-visibility', customVisibility)
 								end
 								for _, f in pairs(groupFrame.frames) do
 									if f.UpdateAll then
