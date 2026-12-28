@@ -14,7 +14,8 @@ local DENSITY_PRESETS = {
 
 local MIN_MOVE_DISTANCE_SQ = 25 -- 5^2, minimum cursor movement squared to spawn trail element
 local MAX_POOL_SIZE = 75
-local GCD_SPELL_ID = 61304 -- Global cooldown detection spell
+-- Global cooldown detection spell. WoW Forever has its own, the one the cast bar library uses there
+local GCD_SPELL_ID = SUI.IsForever and 1283885 or 61304
 
 -- Circle style definitions: 1=file texture, 2-4=atlas textures
 local CIRCLE_STYLES = {
