@@ -838,11 +838,36 @@ end
 -- Tab Switcher: Hide Blizzard tabs, show active tab label + popup dropdown
 ----------------------------------------------------------------------------------------------------
 
+---Whether the game would refuse to show or hide any docked chat window right now. Switching half
+---of them would leave no chat, or two on top of each other.
+---@return boolean
+local function DockIsLocked()
+	if not InCombatLockdown() then
+		return false
+	end
+	for _, frame in pairs(GENERAL_CHAT_DOCK and GENERAL_CHAT_DOCK.DOCKED_CHAT_FRAMES or {}) do
+		if frame:IsProtected() then
+			return true
+		end
+	end
+	return false
+end
+
+local pendingTab
+local tabWatcher = CreateFrame('Frame')
+
 local function SafeSelectDockFrame(cf)
 	if not cf then
 		return
 	end
 	C_Timer.After(0, function()
+		if DockIsLocked() then
+			pendingTab = cf
+			tabWatcher:RegisterEvent('PLAYER_REGEN_ENABLED')
+			SUI:Print(L['The game does not allow switching chat tabs in combat. The tab opens when combat ends.'])
+			return
+		end
+		pendingTab = nil
 		local dock = GENERAL_CHAT_DOCK
 		if dock and dock.DOCKED_CHAT_FRAMES then
 			dock.selected = cf
@@ -863,6 +888,11 @@ local function SafeSelectDockFrame(cf)
 		module:UpdateTabLabel()
 	end)
 end
+
+tabWatcher:SetScript('OnEvent', function(self)
+	self:UnregisterEvent('PLAYER_REGEN_ENABLED')
+	SafeSelectDockFrame(pendingTab)
+end)
 
 local function GetActiveChatFrameName()
 	local dock = GENERAL_CHAT_DOCK

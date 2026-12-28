@@ -61,6 +61,7 @@ L['Blacklist'] = true
 L['Whitelist enabled'] = true
 L['Blacklist enabled'] = true
 L['Add spell name or ID'] = true
+L['The game does not allow switching chat tabs in combat. The tab opens when combat ends.'] = true
 L['While it is up'] = true
 L['When it is missing'] = true
 L['The game hides these icons during combat. To see a buff in combat, add it to the Aura Tracker instead.'] = true

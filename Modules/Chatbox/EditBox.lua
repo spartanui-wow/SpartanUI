@@ -353,6 +353,46 @@ function module:EditBoxPosition()
 	end
 end
 
+-- The game's own commands that need protected functions without being marked as secure
+local PROTECTED_COMMANDS = { 'FOLLOW', 'PVP', 'TARGET_MARKER', 'WARGAME' }
+
+---Whether a line runs something the game only allows when the player typed it. Text we put back
+---into the box no longer counts as typed, so such a line would be blocked.
+---@param line string
+---@return boolean
+local function IsProtectedLine(line)
+	local command = strmatch(line, '^/%S+')
+	if not command then
+		return false
+	end
+	if IsSecureCmd(command) then
+		return true
+	end
+	command = command:upper()
+	for _, token in ipairs(PROTECTED_COMMANDS) do
+		local i = 1
+		local alias = _G['SLASH_' .. token .. i]
+		while alias do
+			if alias:upper() == command then
+				return true
+			end
+			i = i + 1
+			alias = _G['SLASH_' .. token .. i]
+		end
+	end
+	return false
+end
+
+---Take out lines saved before protected commands were left out.
+local function CleanHistory()
+	local history = SUI.CharDB.ChatEditHistory
+	for i = history and #history or 0, 1, -1 do
+		if type(history[i]) ~= 'string' or IsProtectedLine(history[i]) then
+			tremove(history, i)
+		end
+	end
+end
+
 ---@param key string
 function module:ChatEdit_OnKeyDown(key)
 	local history = SUI.CharDB.ChatEditHistory
@@ -384,8 +424,7 @@ function module:ChatEdit_AddHistory(_, line)
 	line = line and strtrim(line)
 
 	if line and strlen(line) > 0 then
-		local cmd = strmatch(line, '^/%w+')
-		if cmd and IsSecureCmd(cmd) then
+		if IsProtectedLine(line) then
 			return
 		end
 
@@ -409,6 +448,7 @@ function module:SetupEditBox()
 	if SUI:IsModuleDisabled(module) then
 		return
 	end
+	CleanHistory()
 
 	for i = 1, 10 do
 		local ChatFrameName = ('%s%d'):format('ChatFrame', i)
