@@ -1,90 +1,176 @@
 local UF = SUI.UF
 local L = SUI.L
 
--- ============================================================
--- RAID DEBUFFS ELEMENT (Retail + Classic)
--- Shows raid-relevant debuffs with full layout control
--- Uses HARMFUL|RAID filter via the standard aura filter system
--- ============================================================
+-- Raid debuffs (Classic clients): the debuffs on a group member that matter most, as big icons.
+-- Boss debuffs come first, then what the player can dispel. Retail and Forever use an aura
+-- container for this instead.
 
----@param element any
-local function updateSettings(element)
-	local DB = element.DB
-	element.size = DB.size or 12
-	element.initialAnchor = DB.position and DB.position.anchor or 'BOTTOMLEFT'
-	element.growthX = DB.growthx or 'RIGHT'
-	element.growthY = DB.growthy or 'DOWN'
-	element.spacing = DB.spacing or 1
-	element.num = DB.number or 3
-	-- Set maxCols to avoid secret value errors from GetWidth() in Retail
-	local rows = DB.rows or 1
-	element.maxCols = (DB.number or 3) / rows
+local LibDispel = LibStub('LibDispel-1.0')
+local MAX_AURAS = 40
+
+---@param DB table
+---@return integer
+local function PerRow(DB)
+	return math.max(1, math.ceil((DB.number or 3) / math.max(1, DB.rows or 1)))
 end
 
----@param element any
+---@param element table
 local function SizeChange(element)
 	local DB = element.DB
-	local cols = (DB.number or 3) / (DB.rows or 1)
-	if cols < 1.5 then
-		cols = 1.5
+	local step = (DB.size or 12) + (DB.spacing or 1)
+	element:SetSize(step * PerRow(DB), step * math.max(1, DB.rows or 1))
+end
+
+---Whether the element should stay hidden in battlegrounds and arenas.
+---@param DB table
+---@return boolean
+local function HiddenInPvP(DB)
+	if DB.retail and DB.retail.disableInPvP == false then
+		return false
 	end
+	local _, instanceType = IsInInstance()
+	return instanceType == 'pvp' or instanceType == 'arena'
+end
+
+---How much a debuff matters, or nil to leave it out.
+---@param isBossAura boolean|nil
+---@param dispelType string|nil
+---@param canDispel boolean Whether the unit can be dispelled at all
+---@return integer|nil
+local function DebuffPriority(isBossAura, dispelType, canDispel)
+	local dispellable = canDispel and dispelType and LibDispel:IsDispellableByMe(dispelType)
+	if isBossAura then
+		return dispellable and 3 or 2
+	end
+	return dispellable and 1 or nil
+end
+
+---@param element table
+---@return Button
+local function CreateIcon(element)
+	local button = CreateFrame('Button', nil, element, BackdropTemplateMixin and 'BackdropTemplate')
+	button:EnableMouse(false)
+	button:SetBackdrop({ edgeFile = [[Interface\Buttons\WHITE8X8]], edgeSize = 1 })
+
+	button.Icon = button:CreateTexture(nil, 'BORDER')
+	button.Icon:SetPoint('TOPLEFT', 1, -1)
+	button.Icon:SetPoint('BOTTOMRIGHT', -1, 1)
+	button.Icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+
+	button.Cooldown = CreateFrame('Cooldown', nil, button, 'CooldownFrameTemplate')
+	button.Cooldown:SetAllPoints(button.Icon)
+	button.Cooldown:SetReverse(true)
+	button.Cooldown:SetDrawBling(false)
+	button.Cooldown:SetDrawEdge(false)
+
+	local textParent = CreateFrame('Frame', nil, button)
+	textParent:SetAllPoints(button)
+	textParent:SetFrameLevel(button.Cooldown:GetFrameLevel() + 1)
+	button.Count = textParent:CreateFontString(nil, 'OVERLAY')
+	button.Count:SetFontObject(SUI.Font:GetFontObject('UnitFrames', 10, 'OUTLINE'))
+	button.Count:SetPoint('BOTTOMRIGHT', button, 2, -2)
+	return button
+end
+
+---@param button Button
+---@param aura table
+---@param DB table
+local function FillIcon(button, aura, DB)
+	button.Icon:SetTexture(aura.icon)
+	button.Count:SetText(aura.count and aura.count > 1 and aura.count or '')
+	if DB.showCooldown ~= false and aura.duration and aura.duration > 0 then
+		button.Cooldown:SetHideCountdownNumbers(DB.showDuration == false)
+		button.Cooldown:SetCooldown(aura.expiration - aura.duration, aura.duration)
+		button.Cooldown:Show()
+	else
+		button.Cooldown:Hide()
+	end
+	local colors = LibDispel:GetDebuffTypeColor()
+	local color = colors[aura.dispelType] or colors.none
+	button:SetBackdropBorderColor(color.r, color.g, color.b)
+end
+
+---Place the icons in use. An element placed by its middle keeps its icons in the middle.
+---@param element table
+---@param count integer
+local function PlaceIcons(element, count)
+	local DB = element.DB
 	local size = DB.size or 12
-	local spacing = DB.spacing or 1
-	element:SetSize((size + spacing) * cols, (spacing + size) * (DB.rows or 1))
+	local step = size + (DB.spacing or 1)
+	local perRow = PerRow(DB)
+	local anchor = DB.position and DB.position.anchor or 'BOTTOMLEFT'
+	local centred = not (anchor:find('LEFT') or anchor:find('RIGHT'))
+	local dx = DB.growthx == 'LEFT' and -1 or 1
+	local dy = DB.growthy == 'UP' and 1 or -1
+	for i = 1, count do
+		local column, row = (i - 1) % perRow, math.floor((i - 1) / perRow)
+		local shift = 0
+		if centred then
+			shift = (math.min(perRow, count - row * perRow) - 1) / 2
+		end
+		local button = element.icons[i]
+		button:SetSize(size, size)
+		button:ClearAllPoints()
+		button:SetPoint(anchor, element, anchor, (column - shift) * step * dx, row * step * dy)
+	end
+end
+
+local found = {}
+
+---@param a table
+---@param b table
+---@return boolean
+local function ByPriority(a, b)
+	if a.priority ~= b.priority then
+		return a.priority > b.priority
+	end
+	return a.index < b.index
+end
+
+---@param self table
+---@param unit UnitId
+local function UpdateIcons(self, _, unit)
+	local element = self.RaidDebuffs
+	if not element or not unit or self.unit ~= unit then
+		return
+	end
+	local DB = element.DB
+	wipe(found)
+	if DB.enabled and not HiddenInPvP(DB) then
+		-- A charmed group member is hostile, and dispels do not work on them
+		local canDispel = not UnitIsCharmed(unit) and not UnitCanAttack('player', unit)
+		for index = 1, MAX_AURAS do
+			local name, icon, count, dispelType, duration, expiration, _, _, _, _, _, isBossAura = SUIUF:GetAuraData(unit, index, 'HARMFUL')
+			if not name then
+				break
+			end
+			local priority = DebuffPriority(isBossAura, dispelType, canDispel)
+			if priority then
+				found[#found + 1] = { index = index, priority = priority, icon = icon, count = count, dispelType = dispelType, duration = duration, expiration = expiration }
+			end
+		end
+		table.sort(found, ByPriority)
+	end
+
+	local shown = math.min(#found, DB.number or 3)
+	for i = 1, shown do
+		element.icons[i] = element.icons[i] or CreateIcon(element)
+		FillIcon(element.icons[i], found[i], DB)
+		element.icons[i]:Show()
+	end
+	for i = shown + 1, #element.icons do
+		element.icons[i]:Hide()
+	end
+	PlaceIcons(element, shown)
 end
 
 ---@param frame table
 ---@param DB table
 local function Build(frame, DB)
-	local element = CreateFrame('Frame', frame.unitOnCreate .. 'RaidDebuffs', frame.raised or frame)
-
-	element.PostUpdateButton = function(self, button, unit, data, position)
-		button.data = data
-		button.unit = unit
-		button.showDuration = false
-	end
-
-	element.PostCreateButton = function(self, button)
-		UF.Auras:PostCreateButton('Debuffs', button)
-	end
-
-	---@param unit UnitId
-	---@param data UnitAuraInfo
-	local FilterAura = function(element, unit, data)
-		local customElement = {
-			DB = {
-				retail = {
-					filterMode = 'raid_debuffs',
-				},
-				classic = element.DB.classic or {},
-			},
-		}
-		return UF.Auras:Filter(customElement, unit, data)
-	end
-
-	local PreUpdate = function(self)
-		updateSettings(element)
-		element.SortDebuffs = UF.Auras:CreateSortFunction('priority')
-	end
-
-	element.FilterAura = FilterAura
-	if not SUI.IsRetail then
-		element.displayReasons = {}
-	end
-	element.PreUpdate = PreUpdate
+	local element = CreateFrame('Frame', nil, frame.raised or frame)
+	element.DB = DB
+	element.icons = {}
 	element.SizeChange = SizeChange
-
-	-- Hide in PvP whenever something tries to show this element
-	element:HookScript('OnShow', function(self)
-		local retail = DB.retail
-		if retail and retail.disableInPvP ~= false then
-			local _, instanceType = IsInInstance()
-			if instanceType == 'pvp' or instanceType == 'arena' then
-				self:Hide()
-			end
-		end
-	end)
-
 	frame.RaidDebuffs = element
 end
 
@@ -92,33 +178,13 @@ end
 ---@param settings? table
 local function Update(frame, settings)
 	local element = frame.RaidDebuffs
-	local DB = settings or element.DB
-
-	-- Hide in PvP if configured
-	local disableInPvP = DB.retail and DB.retail.disableInPvP ~= false
-	local inPvP = false
-	if disableInPvP then
-		local _, instanceType = IsInInstance()
-		inPvP = instanceType == 'pvp' or instanceType == 'arena'
-	end
-
-	if DB.enabled and not inPvP then
-		element:Show()
-	else
-		element:Hide()
-	end
-
-	updateSettings(element)
+	element.DB = settings or element.DB
+	SizeChange(element)
 end
 
 ---@param unitName string
 ---@param OptionSet AceConfig.OptionsTable
 local function Options(unitName, OptionSet)
-	-- Retail covers raid debuffs with the custom aura container instead.
-	if SUI.IsRetail then
-		return
-	end
-
 	local ElementSettings = UF.CurrentSettings[unitName].elements.RaidDebuffs
 
 	local function OptUpdate(option, val)
@@ -240,7 +306,7 @@ local function Options(unitName, OptionSet)
 		order = 20,
 		args = {
 			filterDesc = {
-				name = L['Filter: RAID (locked)\n\nShows raid-relevant debuffs that Blizzard flags for raid awareness - boss mechanics, crowd control, and other important effects. Uses the HARMFUL|RAID filter which cannot be changed.'],
+				name = L['Shows debuffs from bosses first, then the ones you can dispel.'],
 				type = 'description',
 				order = 1,
 				fontSize = 'medium',
@@ -270,12 +336,6 @@ local Settings = {
 		filterMode = 'raid_debuffs',
 		disableInPvP = true,
 	},
-	classic = {
-		rules = {
-			duration = false,
-			caster = false,
-		},
-	},
 	config = {
 		type = 'Auras',
 		DisplayName = 'Raid Debuffs',
@@ -283,3 +343,22 @@ local Settings = {
 }
 
 UF.Elements:Register('RaidDebuffs', Build, Update, Options, Settings)
+
+if not UF.IsModernOUF then
+	SUIUF:AddElement('RaidDebuffs', UpdateIcons, function(self)
+		local element = self.RaidDebuffs
+		if element then
+			element.ForceUpdate = function()
+				UpdateIcons(self, 'ForceUpdate', self.unit)
+			end
+			self:RegisterEvent('UNIT_AURA', UpdateIcons)
+			element:Show()
+			return true
+		end
+	end, function(self)
+		if self.RaidDebuffs then
+			self:UnregisterEvent('UNIT_AURA', UpdateIcons)
+			self.RaidDebuffs:Hide()
+		end
+	end)
+end
