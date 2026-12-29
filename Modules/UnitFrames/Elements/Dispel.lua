@@ -691,8 +691,9 @@ local function ApplyDebuffIcon(element, unit, aura, auraInstanceID, slotIndex, d
 	end
 
 	-- Set icon texture
-	if aura.icon then
-		element.debuffIcon:SetTexture(aura.icon)
+	local icon = SUI.BlizzAPI.GetAuraIcon(aura)
+	if icon then
+		element.debuffIcon:SetTexture(icon)
 	else
 		element.debuffIcon:SetTexture('Interface\\Icons\\INV_Misc_QuestionMark')
 	end

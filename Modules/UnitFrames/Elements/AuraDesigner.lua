@@ -159,7 +159,7 @@ local function ShowVisual(element, entryKey, entry, auraData, unit)
 		local iconCfg = entry.icon or {}
 
 		pcall(function()
-			iconFrame.icon:SetTexture(auraData.icon)
+			iconFrame.icon:SetTexture(SUI.BlizzAPI.GetAuraIcon(auraData))
 		end)
 
 		if iconFrame.cooldown and iconCfg.showSwipe ~= false then

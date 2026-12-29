@@ -144,7 +144,7 @@ local function Update(frame, data)
 	-- Set icon texture (use pcall for secret value protection)
 	local textureSet = false
 	pcall(function()
-		element.icon:SetTexture(auraData.icon)
+		element.icon:SetTexture(SUI.BlizzAPI.GetAuraIcon(auraData))
 		textureSet = true
 	end)
 

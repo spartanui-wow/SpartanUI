@@ -179,6 +179,20 @@ function BlizzAPI.CanShowSecret(source, use, value)
 	return accepted
 end
 
+---The picture for an aura, as something SetTexture takes.
+---A hidden aura icon is not known to be allowed as a picture on clients that tag secrets; the
+---spell's own icon always is, and the game looks it up from a hidden spell ID too.
+---@param aura table Aura data from C_UnitAuras
+---@return number|string|nil icon May be secret
+function BlizzAPI.GetAuraIcon(aura)
+	local icon = aura.icon
+	if not BlizzAPI.HasSecretCaps or not issecretvalue(icon) then
+		return icon
+	end
+	local spellIcon = aura.spellId and C_Spell.GetSpellTexture(aura.spellId)
+	return spellIcon or 'Interface\\Icons\\INV_Misc_QuestionMark'
+end
+
 ---Whether two unit tokens are the same unit, as something SetAlphaFromBoolean takes.
 ---The game can refuse to show UnitIsUnit's hidden answer. It never hides who a group member is, so
 ---comparing GUIDs still finds them; two units outside the group then count as different.

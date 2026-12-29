@@ -246,7 +246,7 @@ local function Update(self, event, unit)
 	local textureSet = false
 	if element.icon then
 		pcall(function()
-			element.icon:SetTexture(auraData.icon)
+			element.icon:SetTexture(SUI.BlizzAPI.GetAuraIcon(auraData))
 			textureSet = true
 		end)
 	end
